@@ -46,3 +46,38 @@ test("点击视角高亮对应事实", async ({ page }) => {
     "false",
   );
 });
+
+test("事实高亮使用下划线微交互且无弹窗", async ({ page }) => {
+  await openResult(page);
+  await page.getByTestId("perspective-P-001").click();
+
+  const row = page.getByTestId("fact-row-E-001");
+  await expect(row).toHaveAttribute("data-highlighted", "true");
+
+  const pseudo = await row.evaluate((element) => {
+    const style = getComputedStyle(element, "::after");
+    return {
+      content: style.content,
+      duration: style.transitionDuration,
+    };
+  });
+
+  expect(pseudo.content).not.toBe("none");
+  expect(parseFloat(pseudo.duration)).toBeGreaterThanOrEqual(0.2);
+  expect(parseFloat(pseudo.duration)).toBeLessThanOrEqual(0.3);
+  await expect(page.locator('[role="dialog"]')).toHaveCount(0);
+});
+
+test("减弱动效时保留下划线但取消过渡", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openResult(page);
+  await page.getByTestId("perspective-P-001").click();
+
+  const duration = await page
+    .getByTestId("fact-row-E-001")
+    .evaluate((element) =>
+      parseFloat(getComputedStyle(element, "::after").transitionDuration),
+    );
+
+  expect(duration).toBe(0);
+});

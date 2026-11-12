@@ -5,7 +5,7 @@
 - [x] 1.1 在 `web/app/globals.css` 的 `:root` 落地设计令牌：`--bg: #F7F6F3`、`--ink: #2D2D2D`、`--surface`、`--surface-muted`、`--muted`、`--line`、`--accent`、`--accent-soft`、`--warn`、`--warn-soft`、`--radius-sm: 3px`、`--radius-md: 6px`、`--font-body`、`--font-display`、`--leading-body: 1.8`、`--space-unit: 8px`、`--motion-highlight: 240ms`、`--motion-fade: 260ms`、`--ease-calm`；同时把卡片、输入、按钮统一为 ≤8px 小圆角并移除主卡片阴影；验证：`npm --prefix web run build` 通过，且页面主表面不再出现 `linear-gradient`/`radial-gradient`。
 - [x] 1.2 调整排版：正文 `line-height: 1.8`、字号 16px、无衬线字体栈、颜色 `var(--ink)`；`h1` 使用衬线字体栈、字号 `clamp(28px, 3.4vw, 34px)`、行高 1.35；页面主区块垂直间距 ≥32px；验证：Playwright 读取 `body` 与 `h1` 的 computed style，断言行高比为 1.8、标题 `font-family` 含 `serif`。
 - [x] 1.3 新增 `web/e2e/visual-tokens.spec.ts`，覆盖：`body` 背景计算值为 `rgb(247, 246, 243)`、正文颜色为 `rgb(45, 45, 45)`、主容器 `background-image` 不含渐变、卡片/输入/按钮圆角 ≤8px 且主卡片无阴影；验证：`npm --prefix web run test:e2e -- e2e/visual-tokens.spec.ts` 全部通过（对应验收证据 3：CSS 检查）。
-- [ ] 1.4 将事实高亮从「背景块」改为极简下划线/水波纹：`FactList` 行在 `data-highlighted="true"` 时渲染 `::after` 下划线，`transform: scaleX(0→1)`、`transform-origin: left`、时长 `var(--motion-highlight)`；`prefers-reduced-motion: reduce` 时取消过渡但保留下划线；验证：Playwright 读取 `::after` 的 `transition-duration` 在 0.2–0.3s，且页面无 `role="dialog"` 高亮弹窗。
+- [x] 1.4 将事实高亮从「背景块」改为极简下划线/水波纹：`FactList` 行在 `data-highlighted="true"` 时渲染 `::after` 下划线，`transform: scaleX(0→1)`、`transform-origin: left`、时长 `var(--motion-highlight)`；`prefers-reduced-motion: reduce` 时取消过渡但保留下划线；验证：Playwright 读取 `::after` 的 `transition-duration` 在 0.2–0.3s，且页面无 `role="dialog"` 高亮弹窗。
 
 ## 2. 首页接纳文案（empathetic-reception）
 
