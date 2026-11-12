@@ -1,0 +1,202 @@
+# 照见（Mirror）API 契约
+
+后端基址：`http://localhost:8000`。所有请求与响应均为 UTF-8 JSON。
+
+## 1. 健康检查
+
+```http
+GET /healthz
+```
+
+响应 `200`：
+
+```json
+{"status": "ok"}
+```
+
+## 2. 提交前校验
+
+```http
+POST /api/intake/validate
+Content-Type: application/json
+
+{"facts": "我发了三条消息，对方没有回复", "thoughts": "我觉得他不在乎我"}
+```
+
+该端点只做确定性预处理，不调用任何 LLM。返回四种状态之一：
+
+| status | 含义 | 关键字段 |
+| --- | --- | --- |
+| `ok` | 可以进入分析 | 无 |
+| `needs_revision` | 事实字段含推断语言 | `code`、`message`、`flagged_terms` |
+| `empty_facts` | 事实字段为空或只有空白/表情 | `message` |
+| `crisis` | 命中危机信号，必须短路 | `message`、`hotlines` |
+
+示例（推断语言）：
+
+```json
+{
+  "status": "needs_revision",
+  "code": "inference_in_facts",
+  "message": "‘故意’是推断，请只填写可观察到的行为（例如：我发了三条消息，对方没有回复）",
+  "flagged_terms": [
+    {
+      "term": "故意",
+      "start": 1,
+      "end": 3,
+      "hint": "‘故意’是推断，请只填写可观察到的行为（例如：我发了三条消息，对方没有回复）"
+    }
+  ]
+}
+```
+
+示例（空事实）：
+
+```json
+{
+  "status": "empty_facts",
+  "message": "请至少描述一个对方的具体行为或语言，否则分析将没有依据。"
+}
+```
+
+示例（危机）：
+
+```json
+{
+  "status": "crisis",
+  "message": "你刚才提到的内容听起来很沉重。这个工具不能提供危机支持，请立刻联系专业援助。如果你正处于危险中，请联系身边可信任的人或拨打下方热线。",
+  "hotlines": [
+    {"name": "全国统一心理援助热线", "phone": "12356", "note": "国家卫生健康委员会设立的全国统一心理援助热线，24 小时接听"},
+    {"name": "北京心理危机干预中心", "phone": "010-82951332", "note": "24 小时心理危机干预热线"}
+  ]
+}
+```
+
+## 3. 发起分析
+
+```http
+POST /api/analyses
+Content-Type: application/json
+
+{
+  "facts": "我发了三条消息，对方 6 小时没有回复",
+  "thoughts": "我觉得他不在乎我"
+}
+```
+
+请求字段：
+
+| 字段 | 类型 | 必填 | 约束 |
+| --- | --- | --- | --- |
+| `facts` | string | 是 | ≤ 2000 字符 |
+| `thoughts` | string | 是 | ≤ 2000 字符，可为空 |
+| `followup` | string \| null | 否 | ≤ 2000 字符；MVP 前端不发送 |
+
+### 3.1 成功（`200`，`status = "ok"`）
+
+```json
+{
+  "status": "ok",
+  "analysis_id": "an_2f1c...",
+  "facts": [
+    {"id": "E-001", "fact": "我发了三条消息"},
+    {"id": "E-002", "fact": "对方 6 小时没有回复"}
+  ],
+  "perspectives": [
+    {
+      "id": "P-001",
+      "text": "对方可能只是忙于其他事情",
+      "evidence_ids": ["E-001", "E-002"],
+      "confidence": "medium",
+      "unsupported": false,
+      "scene_tags": ["已读不回"],
+      "boundary_notice": "这是基于有限信息的推演，不是事实。"
+    }
+  ],
+  "action": {
+    "type": "question",
+    "text": "你看到消息的时候，当时在忙什么？",
+    "evidence_ids": ["E-001"]
+  },
+  "anchors": [],
+  "boundary_notice": "这是基于有限信息的推演，不是事实。"
+}
+```
+
+成功响应会设置 `Set-Cookie: mirror_session=...; HttpOnly; SameSite=Lax; Max-Age=1800`。Cookie 只保存会话 ID；服务端内存中只有文本指纹、上一轮行动和时间戳，不保存原始输入或分析结果。
+
+### 3.2 需要修正（`200`，`status = "needs_revision"`）
+
+字段同第 2 节的 `needs_revision`。此状态不会调用 LLM。
+
+### 3.3 空事实（`200`，`status = "empty_facts"`）
+
+字段同第 2 节。
+
+### 3.4 危机短路（`200`，`status = "crisis"`）
+
+字段同第 2 节。响应中不会出现 `facts`、`perspectives`、`action` 或 `anchors`。
+
+### 3.5 会话止损（`200`，`status = "stop_loss"`）
+
+```json
+{
+  "status": "stop_loss",
+  "message": "你已经围绕这件事分析了三次。反复分析可能不会带来新的信息。也许现在更值得做的是把那个问题问出来，或者先放下。",
+  "previous_action": "你看到消息的时候，当时在忙什么？"
+}
+```
+
+触发条件：同一会话已经成功分析两次，第三次输入与两条历史记录的文本相似度均不低于阈值（默认 `0.82`）。止损请求不调用 LLM。
+
+### 3.6 分析失败（`502`，`status = "error"`）
+
+```json
+{
+  "status": "error",
+  "code": "fact_extraction_empty",
+  "message": "分析暂时失败，请重试。",
+  "retryable": true
+}
+```
+
+可能的 `code`：`fact_extraction_empty`、`interpretation_failed`、`action_failed`。任何阶段失败都不会返回部分结果。
+
+## 4. 422 与 502 的区别
+
+| 状态码 | 场景 | 是否可重试 |
+| --- | --- | --- |
+| `422` | 请求体不合法：字段缺失、类型错误、超过 2000 字符、未知字段 | 修正请求后重试 |
+| `502` | 请求合法，但模型输出无法通过校验（重试两次后仍失败） | 可原样重试 |
+
+## 5. 配置
+
+| 环境变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `MIRROR_OPENAI_API_KEY` | 空 | 模型供应商密钥 |
+| `MIRROR_OPENAI_BASE_URL` | 空 | OpenAI 兼容端点 |
+| `MIRROR_OPENAI_MODEL` | `gpt-4o-mini` | 模型名 |
+| `MIRROR_SESSION_TTL_SECONDS` | `1800` | 会话 TTL |
+| `MIRROR_SESSION_SIMILARITY_THRESHOLD` | `0.82` | 止损相似度阈值 |
+| `MIRROR_ANCHOR_DATA_PATH` | `src/mirror_api/data/anchors.json` | 锚点数据文件 |
+
+## 6. curl 示例
+
+```bash
+curl http://localhost:8000/healthz
+
+curl -s http://localhost:8000/api/intake/validate \
+  -H "Content-Type: application/json" \
+  -d '{"facts":"他故意不理我","thoughts":""}'
+
+curl -s http://localhost:8000/api/analyses \
+  -H "Content-Type: application/json" \
+  -d '{"facts":"我发了三条消息，对方没有回复","thoughts":"我觉得他不在乎我"}' \
+  -c cookies.txt
+```
+
+## 7. 隐私约束
+
+- 不写数据库、不写用户数据文件。
+- 日志只包含分析 ID、阶段、状态与耗时；不记录原始输入或事实/解读正文。
+- 会话只存在进程内存中，进程重启即清空。

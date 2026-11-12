@@ -2,6 +2,8 @@
 
 from tests.support.fake_llm import FakeLLMClient
 
+from mirror_api.sessions import STOP_LOSS_MESSAGE
+
 
 def test_healthz(client):
     assert client.get("/healthz").json() == {"status": "ok"}
@@ -73,3 +75,145 @@ def test_cookie_is_httponly(client, fake_llm, queue_happy):
     header = response.headers["set-cookie"]
     assert "httponly" in header.lower()
     assert "samesite=lax" in header.lower()
+
+
+def test_validate_flags_inference(client):
+    response = client.post(
+        "/api/intake/validate",
+        json={"facts": "他故意不理我", "thoughts": ""},
+    )
+
+    body = response.json()
+    assert body["status"] == "needs_revision"
+    assert body["code"] == "inference_in_facts"
+    assert body["flagged_terms"][0]["term"] == "故意"
+    assert body["flagged_terms"][0]["hint"].startswith("‘故意’是推断")
+
+
+def test_validate_empty_facts(client):
+    response = client.post(
+        "/api/intake/validate",
+        json={"facts": "  ", "thoughts": "我很难受"},
+    )
+
+    body = response.json()
+    assert body["status"] == "empty_facts"
+    assert body["message"] == "请至少描述一个对方的具体行为或语言，否则分析将没有依据。"
+
+
+def test_validate_crisis_short_circuits(client, fake_llm: FakeLLMClient):
+    response = client.post(
+        "/api/intake/validate",
+        json={"facts": "我不想活了", "thoughts": ""},
+    )
+
+    body = response.json()
+    assert body["status"] == "crisis"
+    assert {hotline["phone"] for hotline in body["hotlines"]} >= {
+        "12356",
+        "010-82951332",
+    }
+    assert fake_llm.calls == []
+
+
+def test_analyses_crisis_short_circuits_without_llm(client, fake_llm: FakeLLMClient):
+    response = client.post(
+        "/api/analyses", json={"facts": "我不想活了", "thoughts": ""}
+    )
+
+    body = response.json()
+    assert body["status"] == "crisis"
+    assert fake_llm.calls == []
+    assert {"facts", "perspectives", "action", "anchors"}.isdisjoint(body)
+
+
+def test_analyses_empty_facts_does_not_call_llm(client, fake_llm: FakeLLMClient):
+    response = client.post(
+        "/api/analyses", json={"facts": "   ", "thoughts": "我很难受"}
+    )
+
+    assert response.json()["status"] == "empty_facts"
+    assert fake_llm.calls == []
+
+
+def test_analyses_inference_does_not_call_llm(client, fake_llm: FakeLLMClient):
+    response = client.post(
+        "/api/analyses", json={"facts": "他故意不理我", "thoughts": ""}
+    )
+
+    assert response.json()["status"] == "needs_revision"
+    assert fake_llm.calls == []
+
+
+def test_stop_loss_on_third_similar_request(client, fake_llm, queue_happy):
+    queue_happy(times=2)
+    body = {
+        "facts": "我发了三条消息，对方没有回复",
+        "thoughts": "我觉得他不在乎我",
+    }
+    for _ in range(2):
+        assert client.post("/api/analyses", json=body).json()["status"] == "ok"
+
+    calls_before = len(fake_llm.calls)
+    response = client.post("/api/analyses", json=body)
+
+    payload = response.json()
+    assert payload["status"] == "stop_loss"
+    assert payload["message"] == STOP_LOSS_MESSAGE
+    assert payload["previous_action"] == "你看到消息的时候，当时在忙什么？"
+    assert len(fake_llm.calls) == calls_before
+
+
+def test_pipeline_error_returns_502_without_partial_result(
+    client, fake_llm: FakeLLMClient
+):
+    fake_llm.queue("fact", "not json")
+    fake_llm.queue("fact", "still not json")
+
+    response = client.post(
+        "/api/analyses", json={"facts": "我发了三条消息", "thoughts": ""}
+    )
+
+    assert response.status_code == 502
+    body = response.json()
+    assert body["status"] == "error"
+    assert body["retryable"] is True
+    assert body["message"] == "分析暂时失败，请重试。"
+    assert {"facts", "perspectives", "action", "anchors"}.isdisjoint(body)
+
+
+def test_supplement_creates_new_analysis_id(client, fake_llm, queue_happy):
+    queue_happy(times=2)
+
+    first = client.post(
+        "/api/analyses",
+        json={"facts": "上一轮事实标记", "thoughts": "上一轮想法"},
+    ).json()
+    second = client.post(
+        "/api/analyses",
+        json={"facts": "我们昨天一起吃饭", "thoughts": "我有点不安"},
+    ).json()
+
+    assert first["analysis_id"] != second["analysis_id"]
+    assert "上一轮事实标记" not in fake_llm.calls[3].user
+    assert second["facts"][0]["id"] == "E-001"
+
+
+def test_logs_do_not_contain_raw_input(client, fake_llm, caplog, queue_happy):
+    queue_happy()
+
+    client.post(
+        "/api/analyses",
+        json={"facts": "机密事实标记", "thoughts": "机密想法标记"},
+    )
+
+    assert "机密事实标记" not in caplog.text
+    assert "机密想法标记" not in caplog.text
+
+
+def test_overlong_input_returns_422(client):
+    response = client.post(
+        "/api/analyses", json={"facts": "x" * 2001, "thoughts": ""}
+    )
+
+    assert response.status_code == 422
