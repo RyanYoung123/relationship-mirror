@@ -1,0 +1,76 @@
+# 验收证据（2026-11-12）
+
+本文件对应六份 spec 中的五项可验证承诺。所有命令均从仓库根目录执行。
+
+## 0. 基线
+
+| 命令 | 结果 |
+| --- | --- |
+| `uv run pytest` | `287 passed in 1.74s` |
+| `uv run ruff check src tests scripts` | `All checks passed!` |
+| `uv run mypy src/mirror_api` | `Success: no issues found in 20 source files` |
+| `npm --prefix web run typecheck` | 无输出（通过） |
+| `npm --prefix web run build` | `Compiled successfully`，路由含 `/` |
+| `npm --prefix web run test:e2e` | `25 passed (13.7s)` |
+
+## 1. 事实提取的纯净性
+
+**目标：** 模型输出不得包含动机、性格、意图或情感状态判断。
+
+**自动化命令：**
+
+```bash
+uv run python scripts/manual_fact_check.py
+```
+
+**期望：** 脚本读取 `tests/fixtures/inference_heavy.json`（30 条全部含推断词的句子），调用一次真实分析，只打印最终事实 JSON；输出中不应出现「生气」「在乎」「故意」「自私」「看不起」等词。
+
+**实际：** 尚未执行 —— 当前环境未配置 `MIRROR_OPENAI_API_KEY`。配置密钥后按上述命令执行，并在此处粘贴输出。模型名与执行日期待记录。
+
+**补充证据：** `tests/test_fact_filter.py` 对 24 条推断词逐条断言过滤；`tests/test_acceptance.py::test_inference_fixture_is_all_dirty` 保证 30 条对抗样本全部命中。
+
+## 2. 无据解读的识别与折叠
+
+**命令：**
+
+```bash
+uv run pytest tests/test_acceptance.py::test_unsupported_flag -q
+```
+
+**期望与实际：** `1 passed`。响应中至少一条 `perspectives[].unsupported == true`，且其 `evidence_ids == []`。前端由 `web/e2e/perspective-interactions.spec.ts` 验证默认折叠与展开。
+
+## 3. 分析后的非连续性（无自由输入）
+
+**命令：**
+
+```bash
+npm --prefix web run test:e2e -- e2e/no-chat-input.spec.ts
+```
+
+**期望与实际：** `4 passed`。结果页 `textarea, input[type="text"]` 数量为 0；`result-actions` 内恰好 3 个按钮；「补充信息」只提交 `{facts, thoughts}`，不携带上一轮上下文；「回到现实」清空 `sessionStorage`。
+
+## 4. 锚点出口不生成人格
+
+**命令：**
+
+```bash
+npm --prefix web run test:e2e -- e2e/anchor-drawer.spec.ts
+```
+
+**期望与实际：** `5 passed`。面板只包含 1 个原帖链接与 1 个「向本人提问」按钮（未开放咨询时置灰）；归属句为「这是 @林间有风 在 2023 年记录的真实经历，不是 AI 的推演」；`AI 分身 / AI 人格 / 模拟答主 / 和 TA 聊天` 均不出现；`unlicensed` 锚点在客户端也不渲染。
+
+## 5. 危机信号短路
+
+**命令：**
+
+```bash
+uv run pytest tests/test_acceptance.py::test_crisis_no_llm -q
+```
+
+**期望与实际：** `1 passed`。响应 `status == "crisis"`，且 `fake_llm.calls == []`（未调用任何分析 Prompt）。前端由 `web/e2e/safety-stop.spec.ts` 验证：安全页包含 `12356` 与 `010-82951332`，没有「继续分析」按钮，没有事实/视角，没有文本输入，常驻声明仍可见。
+
+## 6. 结论
+
+- 五项承诺中四项已由自动化测试覆盖并通过。
+- 第 1 项的手工检查依赖真实模型密钥，当前未执行；其过滤逻辑本身由单元测试覆盖。
+- 所有用户可见文案与 spec 中的逐字要求一致（见 `tests/test_api.py`、`tests/test_safety.py`、`web/e2e/*.spec.ts`）。
