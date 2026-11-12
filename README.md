@@ -1,0 +1,119 @@
+# 照见（Mirror）
+
+一个把关系困惑拆成「可观察事实」与「可追溯推演」的单页工具。分析结束后只给一个能在现实中执行的动作，不提供聊天入口，也不做人格陪伴。
+
+## 它做什么
+
+1. **双字段输入**：把「发生了什么」和「我当时怎么想的」分开填写。
+2. **提交前校验**：事实字段为空、出现推断语言、或命中危机信号时，在调用任何模型之前拦下。
+3. **三次独立串行调用**：事实提取 → 替代视角 → 最小行动。每次调用使用独立 Prompt 与独立请求，不共享对话历史。
+4. **事实与推演分层**：每条事实带 `E-###` 证据 ID；每条视角带 `evidence_ids`、置信度、是否有据；无据与低置信度默认折叠。
+5. **三个出口**：`再看一遍` / `补充信息` / `回到现实`。结果页没有任何自由文本输入。
+6. **静态答主锚点**：只展示已授权内容，每条约 3–5 条，点击后只给「去原帖看看」与「向本人提问」。
+7. **会话止损**：同一会话第三次相似分析时停止，只回显上一轮行动。
+
+## 技术栈
+
+- 后端：Python 3.13、FastAPI、Pydantic v2、pydantic-settings、OpenAI 兼容 SDK
+- 前端：Next.js（App Router）、React 19、TypeScript、Playwright
+- 无数据库、无账号、无历史持久化
+
+## 环境要求
+
+- [uv](https://docs.astral.sh/uv/)
+- Node.js 20+（本项目在 Node 26 上验证）
+- 一个 OpenAI 兼容的模型端点与 API Key
+
+## 安装
+
+```bash
+uv sync
+npm --prefix web install
+npm --prefix web exec -- playwright install chromium
+```
+
+复制配置样例：
+
+```bash
+cp .env.example .env
+cp web/.env.local.example web/.env.local
+```
+
+在 `.env` 中填写 `MIRROR_OPENAI_API_KEY`，必要时填写 `MIRROR_OPENAI_BASE_URL` 与 `MIRROR_OPENAI_MODEL`。
+
+## 启动
+
+后端：
+
+```bash
+uv run uvicorn --app-dir src mirror_api.main:app --port 8000
+```
+
+前端：
+
+```bash
+npm --prefix web run dev
+```
+
+打开 `http://localhost:3000`。前端默认通过 Next.js rewrite 把 `/api/*` 代理到 `http://localhost:8000`；如需直连，设置 `NEXT_PUBLIC_API_BASE`。
+
+## 测试与校验
+
+```bash
+uv run pytest
+uv run ruff check src tests scripts
+uv run mypy src/mirror_api
+
+npm --prefix web run typecheck
+npm --prefix web run build
+npm --prefix web run test:e2e
+```
+
+OpenSpec 校验：
+
+```bash
+openspec validate relationship-mirror-mvp --strict
+```
+
+## 验收证据
+
+五项承诺的命令、期望输出与实际结果记录在 [`docs/verification.md`](docs/verification.md)。
+
+## 锚点数据：上线门槛
+
+`src/mirror_api/data/anchors.json` 是占位数据，所有条目的授权状态均为 `pending` 或 `unlicensed`，因此**默认运行时不会出现任何锚点**。这是有意的：没有真实授权，就不能把虚构内容标成「真实经历」。
+
+上线前必须：
+
+1. 取得答主对原文引用与展示的明确授权；
+2. 把对应条目改为 `licensed`，并记录 `reviewed_at`；
+3. 按 [`docs/anchors.md`](docs/anchors.md) 的清单逐条复核。
+
+本地演示可临时使用测试夹具（虚构作者、仅用于演示）：
+
+```bash
+MIRROR_ANCHOR_DATA_PATH=tests/fixtures/anchors_licensed.json \
+  uv run uvicorn --app-dir src mirror_api.main:app --port 8000
+```
+
+## 危机信号
+
+危机检测是确定性的关键词与简单否定处理，不调用模型。命中后不生成任何分析内容，只展示安全提示与热线。词表、复核日期与红队用例见 [`docs/safety.md`](docs/safety.md)。
+
+## 隐私
+
+- 不写数据库，不写用户数据文件。
+- 日志只包含分析 ID、阶段、状态与耗时，不记录原始输入或分析正文。
+- 会话只存在进程内存，包含文本 3-gram 指纹、上一轮行动与时间戳，不保存原文；进程重启即清空。
+- 浏览器侧结果只存在 `sessionStorage`，关闭标签页即清除。
+
+## 目录
+
+```
+src/mirror_api/        FastAPI 服务、流水线、校验、锚点、会话
+src/hackathon_code/    原始空包，保持不动
+tests/                 pytest 单元与验收测试
+web/                   Next.js 单页前端与 Playwright e2e
+docs/                  API、安全、锚点与验收文档
+openspec/              变更提案、设计、spec 与任务清单
+```

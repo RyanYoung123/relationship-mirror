@@ -1,8 +1,7 @@
 """API tests for health, preflight validation, and the analysis happy path."""
 
-from tests.support.fake_llm import FakeLLMClient
-
 from mirror_api.sessions import STOP_LOSS_MESSAGE
+from tests.support.fake_llm import FakeLLMClient
 
 
 def test_healthz(client):
