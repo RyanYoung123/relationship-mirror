@@ -464,3 +464,14 @@ button:disabled {
   cursor: not-allowed;
   opacity: 0.5;
 }
+
+.error-panel {
+  background: var(--warn-soft);
+  border: 1px solid var(--warn);
+  border-radius: 16px;
+  padding: 26px 28px;
+}
+
+.error-panel .primary {
+  margin-top: 8px;
+}

@@ -6,6 +6,7 @@ import AnalysisResult from "@/components/AnalysisResult";
 import ResultActions from "@/components/ResultActions";
 import SafetyNotice from "@/components/SafetyNotice";
 import StopLossNotice from "@/components/StopLossNotice";
+import ErrorNotice from "@/components/ErrorNotice";
 import { ApiError, analyze, validateIntake } from "@/lib/api";
 import { clearResult, loadResult, saveResult } from "@/lib/storage";
 import type {
@@ -163,9 +164,13 @@ export default function HomePage() {
       ) : null}
 
       {view.kind === "error" ? (
-        <section data-testid="error-view" aria-live="assertive">
-          <p>{view.message}</p>
-        </section>
+        <ErrorNotice
+          message={view.message}
+          retryable={view.retryable}
+          onRetry={() => {
+            void runAnalysis(view.input);
+          }}
+        />
       ) : null}
     </main>
   );
