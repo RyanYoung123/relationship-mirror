@@ -1,25 +1,37 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import IntakeForm from "@/components/IntakeForm";
+import { useEffect, useRef, useState } from "react";
 import AnalysisResult from "@/components/AnalysisResult";
+import EmpathyTransition from "@/components/EmpathyTransition";
+import ErrorNotice from "@/components/ErrorNotice";
+import IntakeForm from "@/components/IntakeForm";
 import ResultActions from "@/components/ResultActions";
 import SafetyNotice from "@/components/SafetyNotice";
 import StopLossNotice from "@/components/StopLossNotice";
-import ErrorNotice from "@/components/ErrorNotice";
 import { ApiError, analyze, validateIntake } from "@/lib/api";
 import { clearResult, loadResult, saveResult } from "@/lib/storage";
 import type {
   AnalyzeRequest,
+  AnalyzeResponse,
   CrisisResponse,
   IntakeValidateRequest,
   OkResponse,
   StopLossResponse,
 } from "@/lib/types";
 
+const EMPATHY_MIN_VISIBLE_MS = 1800;
+const EMPATHY_WAITING_AT_MS = 2000;
+
+function delay(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, milliseconds);
+  });
+}
+
 type View =
   | { kind: "intake"; notice?: string }
-  | { kind: "analyzing" }
+  | { kind: "confirming"; startedAt: number }
+  | { kind: "waiting" }
   | { kind: "result"; data: OkResponse }
   | { kind: "safety"; data: CrisisResponse }
   | { kind: "stop_loss"; data: StopLossResponse }
@@ -27,6 +39,14 @@ type View =
 
 export default function HomePage() {
   const [view, setView] = useState<View>({ kind: "intake" });
+  const waitingTimerRef = useRef<number | null>(null);
+
+  function clearWaitingTimer(): void {
+    if (waitingTimerRef.current !== null) {
+      window.clearTimeout(waitingTimerRef.current);
+      waitingTimerRef.current = null;
+    }
+  }
 
   useEffect(() => {
     const saved = loadResult();
@@ -35,40 +55,79 @@ export default function HomePage() {
     }
   }, []);
 
-  async function runAnalysis(input: AnalyzeRequest): Promise<void> {
-    setView({ kind: "analyzing" });
-    try {
-      const data = await analyze(input);
-      if (data.status === "ok") {
-        saveResult(data);
-        setView({ kind: "result", data });
-        return;
-      }
-      if (data.status === "stop_loss") {
-        setView({ kind: "stop_loss", data });
-        return;
-      }
-      if (data.status === "crisis") {
-        setView({ kind: "safety", data });
-        return;
-      }
-      setView({ kind: "intake", notice: data.message });
-    } catch (error) {
-      if (error instanceof ApiError) {
-        setView({
-          kind: "error",
-          message: error.message,
-          retryable: error.retryable,
-          input,
-        });
-        return;
-      }
+  useEffect(() => {
+    return () => {
+      clearWaitingTimer();
+    };
+  }, []);
+
+  function applyResponse(data: AnalyzeResponse): void {
+    clearWaitingTimer();
+    if (data.status === "ok") {
+      saveResult(data);
+      setView({ kind: "result", data });
+      return;
+    }
+    if (data.status === "stop_loss") {
+      setView({ kind: "stop_loss", data });
+      return;
+    }
+    if (data.status === "crisis") {
+      setView({ kind: "safety", data });
+      return;
+    }
+    setView({ kind: "intake", notice: data.message });
+  }
+
+  function applyError(error: unknown, input: AnalyzeRequest): void {
+    clearWaitingTimer();
+    if (error instanceof ApiError) {
       setView({
         kind: "error",
-        message: "请求失败，请稍后重试。",
-        retryable: true,
+        message: error.message,
+        retryable: error.retryable,
         input,
       });
+      return;
+    }
+    setView({
+      kind: "error",
+      message: "请求失败，请稍后重试。",
+      retryable: true,
+      input,
+    });
+  }
+
+  async function runAnalysis(input: AnalyzeRequest): Promise<void> {
+    const startedAt = Date.now();
+    clearWaitingTimer();
+    setView({ kind: "confirming", startedAt });
+    waitingTimerRef.current = window.setTimeout(() => {
+      setView((current) =>
+        current.kind === "confirming" ? { kind: "waiting" } : current,
+      );
+      waitingTimerRef.current = null;
+    }, EMPATHY_WAITING_AT_MS);
+
+    try {
+      const data = await analyze(input);
+      if (
+        data.status === "stop_loss" ||
+        data.status === "crisis" ||
+        data.status === "needs_revision" ||
+        data.status === "empty_facts"
+      ) {
+        applyResponse(data);
+        return;
+      }
+
+      const remaining = EMPATHY_MIN_VISIBLE_MS - (Date.now() - startedAt);
+      if (remaining > 0) {
+        await delay(remaining);
+      }
+      applyResponse(data);
+    } catch (error) {
+      applyError(error, input);
     }
   }
 
@@ -85,21 +144,7 @@ export default function HomePage() {
       }
       await runAnalysis({ facts: input.facts, thoughts: input.thoughts });
     } catch (error) {
-      if (error instanceof ApiError) {
-        setView({
-          kind: "error",
-          message: error.message,
-          retryable: error.retryable,
-          input: { facts: input.facts, thoughts: input.thoughts },
-        });
-        return;
-      }
-      setView({
-        kind: "error",
-        message: "请求失败，请稍后重试。",
-        retryable: true,
-        input: { facts: input.facts, thoughts: input.thoughts },
-      });
+      applyError(error, { facts: input.facts, thoughts: input.thoughts });
     }
   }
 
@@ -123,11 +168,19 @@ export default function HomePage() {
         />
       ) : null}
 
-      {view.kind === "analyzing" ? (
-        <section className="state-panel" data-testid="analyzing" aria-live="polite">
-          <h2>正在分析</h2>
-          <p>正在提取事实、生成替代视角并收束为一个行动，请稍候。</p>
-        </section>
+      {view.kind === "confirming" ? <EmpathyTransition /> : null}
+
+      {view.kind === "waiting" ? (
+        <div
+          className="empathy-overlay"
+          data-testid="waiting-state"
+          role="status"
+          aria-live="polite"
+        >
+          <div className="empathy-stage">
+            <p className="empathy-line">正在整理事实与推演…</p>
+          </div>
+        </div>
       ) : null}
 
       {view.kind === "result" ? (
