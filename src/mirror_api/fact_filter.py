@@ -38,7 +38,12 @@ def clean_fact_texts(texts: Sequence[str]) -> list[str]:
 
 
 def assign_evidence_ids(texts: Sequence[str]) -> list[Fact]:
-    """Wrap texts as facts with continuous IDs ``E-001``, ``E-002``, ..."""
+    """Wrap texts as facts with continuous IDs ``E-001``, ``E-002``, ...
+
+    ``texts`` must already be cleaned via :func:`clean_fact_texts`; this is a
+    pure ID assigner and assigns one ID per entry as given, so blanks,
+    duplicates or inference facts passed through would still receive IDs.
+    """
     return [
         Fact(id=f"{EVIDENCE_ID_PREFIX}-{index:03d}", fact=text)
         for index, text in enumerate(texts, start=1)

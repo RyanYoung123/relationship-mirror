@@ -52,6 +52,17 @@ def test_ids_have_no_gaps_or_duplicates():
     assert ids == [f"E-{index:03d}" for index in range(1, len(ids) + 1)]
 
 
+def test_ids_stay_continuous_after_filtering():
+    facts = assign_evidence_ids(clean_fact_texts(["a", "他很生气", "  a ", "b"]))
+    assert [(f.id, f.fact) for f in facts] == [("E-001", "a"), ("E-002", "b")]
+
+
+def test_assign_ids_documents_cleaning_precondition():
+    # assign_evidence_ids is a pure ID assigner: cleaning must happen first, so
+    # the precondition has to be visible to callers in the docstring.
+    assert "clean_fact_texts" in (assign_evidence_ids.__doc__ or "")
+
+
 def test_contains_inference_is_true_for_lexicon_term():
     assert contains_inference("他故意不理我") is True
 
@@ -67,6 +78,12 @@ def test_contains_inference_accepts_empty_text():
 @pytest.mark.parametrize("term", INFERENCE_TERMS)
 def test_every_lexicon_term_is_inference(term):
     assert contains_inference(f"他{term}我") is True
+
+
+def test_controller_ruling_terms_are_in_lexicon():
+    # R1 (在乎) and R2 (测试) are controller rulings this filter depends on; a
+    # lexicon regression would silently weaken every test above.
+    assert {"在乎", "测试"} <= set(INFERENCE_TERMS)
 
 
 def test_dedupe_preserves_first_occurrence_order():
