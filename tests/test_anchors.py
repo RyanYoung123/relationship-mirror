@@ -5,6 +5,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from mirror_api.anchors import (
     AnchorEntry,
@@ -57,6 +58,23 @@ def entry(
         consultation_open=consultation_open,
         reviewed_at=date(2026, 11, 11),
     )
+
+
+def raw_entry(**overrides: object) -> dict[str, object]:
+    row: dict[str, object] = {
+        "id": "anchor-a",
+        "excerpt": "演示原文",
+        "author": "演示作者",
+        "source_url": "https://example.com/anchor-a",
+        "published_at": "2024-01-01",
+        "upvotes": 1,
+        "license_status": "licensed",
+        "scene_tags": ["已读不回"],
+        "consultation_open": True,
+        "reviewed_at": "2026-11-11",
+    }
+    row.update(overrides)
+    return row
 
 
 def test_dataset_has_three_to_five_complete_entries():
@@ -237,3 +255,60 @@ def test_dates_are_parsed_from_json():
 
 def test_scene_tags_are_stored_as_tuples():
     assert isinstance(fixture_entries()[0].scene_tags, tuple)
+
+
+def test_whitelisted_scene_tags_are_accepted():
+    anchor = entry(
+        "anchor-whitelist", scene_tags=("冷暴力", "已读不回"), upvotes=1
+    )
+    assert anchor.scene_tags == ("冷暴力", "已读不回")
+
+
+def test_unknown_scene_tag_is_rejected():
+    with pytest.raises(ValidationError, match="读心术"):
+        entry("anchor-typo", scene_tags=("冷暴力", "读心术"), upvotes=1)
+
+
+def test_empty_scene_tags_are_rejected():
+    with pytest.raises(ValidationError):
+        entry("anchor-empty", scene_tags=(), upvotes=1)
+
+
+def test_duplicate_ids_are_rejected_with_the_colliding_id(tmp_path):
+    path = tmp_path / "anchors.json"
+    path.write_text(
+        json.dumps([raw_entry(), raw_entry()], ensure_ascii=False),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="anchor-a"):
+        AnchorRepository.from_file(path)
+
+
+def test_non_array_file_is_rejected_with_path_context(tmp_path):
+    path = tmp_path / "anchors.json"
+    path.write_text(json.dumps({"anchors": []}), encoding="utf-8")
+    with pytest.raises(TypeError) as excinfo:
+        AnchorRepository.from_file(path)
+    assert str(path) in str(excinfo.value)
+
+
+def test_malformed_json_is_rejected_with_path_context(tmp_path):
+    path = tmp_path / "anchors.json"
+    path.write_text("{not json", encoding="utf-8")
+    with pytest.raises(ValueError) as excinfo:
+        AnchorRepository.from_file(path)
+    assert str(path) in str(excinfo.value)
+
+
+def test_invalid_row_error_includes_file_and_row_index(tmp_path):
+    path = tmp_path / "anchors.json"
+    path.write_text(
+        json.dumps([raw_entry(scene_tags=["读心术"])], ensure_ascii=False),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError) as excinfo:
+        AnchorRepository.from_file(path)
+    message = str(excinfo.value)
+    assert str(path) in message
+    assert "第 1 条" in message
+    assert "读心术" in message

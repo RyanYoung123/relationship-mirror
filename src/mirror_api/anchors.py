@@ -13,8 +13,9 @@ from datetime import date
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from mirror_api.interpretation import SCENE_TAGS
 from mirror_api.schemas import AnchorCard, AnchorMatch, Perspective
 
 __all__ = [
@@ -47,6 +48,21 @@ class AnchorEntry(BaseModel):
     consultation_open: bool
     reviewed_at: date
 
+    @field_validator("scene_tags")
+    @classmethod
+    def _validate_scene_tags(cls, tags: tuple[str, ...]) -> tuple[str, ...]:
+        if not tags:
+            raise ValueError("锚点场景标签不能为空。")
+
+        unknown = [tag for tag in tags if tag not in SCENE_TAGS]
+        if unknown:
+            raise ValueError(
+                f"未知场景标签：{'、'.join(unknown)}；"
+                f"允许值：{'、'.join(SCENE_TAGS)}。"
+            )
+
+        return tags
+
 
 class LicenseBoundaryError(ValueError):
     """Raised when an entry without a license is about to be rendered."""
@@ -60,17 +76,46 @@ class AnchorRepository:
 
     @classmethod
     def from_file(cls, path: Path) -> "AnchorRepository":
-        raw = json.loads(Path(path).read_text(encoding="utf-8"))
+        data_path = Path(path)
+        try:
+            raw = json.loads(data_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise ValueError(
+                f"锚点数据文件不是合法 JSON：{data_path}（{exc}）"
+            ) from exc
         if not isinstance(raw, list):
-            raise TypeError(f"锚点数据文件必须是 JSON 数组：{path}")
-        return cls([AnchorEntry.model_validate(item) for item in raw])
+            raise TypeError(f"锚点数据文件必须是 JSON 数组：{data_path}")
+
+        entries: list[AnchorEntry] = []
+        for index, item in enumerate(raw):
+            try:
+                entries.append(AnchorEntry.model_validate(item))
+            except ValidationError as exc:
+                raise ValueError(
+                    f"锚点数据文件 {data_path} 第 {index + 1} 条记录无效：{exc}"
+                ) from exc
+
+        first_seen: dict[str, int] = {}
+        for index, entry in enumerate(entries):
+            if entry.id in first_seen:
+                raise ValueError(
+                    f"锚点数据文件 {data_path} 第 {index + 1} 条记录与第 "
+                    f"{first_seen[entry.id] + 1} 条重复 id：{entry.id}"
+                )
+            first_seen[entry.id] = index
+
+        return cls(entries)
 
     @classmethod
     def from_entries(cls, entries: Sequence[AnchorEntry]) -> "AnchorRepository":
         return cls(entries)
 
     def all_entries(self) -> list[AnchorEntry]:
-        """Return a copy so callers cannot mutate repository state."""
+        """Return a copy for review/debug tooling only.
+
+        Never serialize this to an API response: entries may be ``pending`` or
+        ``unlicensed``. Render through :meth:`match` + :func:`to_card` instead.
+        """
         return list(self._entries)
 
     def match(self, scene_tags: Sequence[str], limit: int = 1) -> list[AnchorEntry]:
