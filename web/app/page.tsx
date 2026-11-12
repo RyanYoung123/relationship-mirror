@@ -1,3 +1,142 @@
+"use client";
+
+import { useState } from "react";
+import IntakeForm from "@/components/IntakeForm";
+import { ApiError, analyze, validateIntake } from "@/lib/api";
+import type {
+  AnalyzeRequest,
+  CrisisResponse,
+  IntakeValidateRequest,
+  OkResponse,
+  StopLossResponse,
+} from "@/lib/types";
+
+type View =
+  | { kind: "intake"; notice?: string }
+  | { kind: "analyzing" }
+  | { kind: "result"; data: OkResponse }
+  | { kind: "safety"; data: CrisisResponse }
+  | { kind: "stop_loss"; data: StopLossResponse }
+  | { kind: "error"; message: string; retryable: boolean; input: AnalyzeRequest };
+
 export default function HomePage() {
-  return <main data-testid="intake-placeholder" />;
+  const [view, setView] = useState<View>({ kind: "intake" });
+
+  async function runAnalysis(input: AnalyzeRequest): Promise<void> {
+    setView({ kind: "analyzing" });
+    try {
+      const data = await analyze(input);
+      if (data.status === "ok") {
+        setView({ kind: "result", data });
+        return;
+      }
+      if (data.status === "stop_loss") {
+        setView({ kind: "stop_loss", data });
+        return;
+      }
+      if (data.status === "crisis") {
+        setView({ kind: "safety", data });
+        return;
+      }
+      setView({ kind: "intake", notice: data.message });
+    } catch (error) {
+      if (error instanceof ApiError) {
+        setView({
+          kind: "error",
+          message: error.message,
+          retryable: error.retryable,
+          input,
+        });
+        return;
+      }
+      setView({
+        kind: "error",
+        message: "请求失败，请稍后重试。",
+        retryable: true,
+        input,
+      });
+    }
+  }
+
+  async function handleSubmit(input: IntakeValidateRequest): Promise<void> {
+    try {
+      const preflight = await validateIntake(input);
+      if (preflight.status === "needs_revision" || preflight.status === "empty_facts") {
+        setView({ kind: "intake", notice: preflight.message });
+        return;
+      }
+      if (preflight.status === "crisis") {
+        setView({ kind: "safety", data: preflight });
+        return;
+      }
+      await runAnalysis({ facts: input.facts, thoughts: input.thoughts });
+    } catch (error) {
+      if (error instanceof ApiError) {
+        setView({
+          kind: "error",
+          message: error.message,
+          retryable: error.retryable,
+          input: { facts: input.facts, thoughts: input.thoughts },
+        });
+        return;
+      }
+      setView({
+        kind: "error",
+        message: "请求失败，请稍后重试。",
+        retryable: true,
+        input: { facts: input.facts, thoughts: input.thoughts },
+      });
+    }
+  }
+
+  return (
+    <main>
+      <header className="page-header">
+        <p className="eyebrow">照见 Mirror</p>
+        <h1>把「发生了什么」和「我怎么想」分开</h1>
+        <p className="lede">
+          先固定可观察的事实，再看基于事实的多种推演，最后只带走一个能在现实中执行的动作。
+        </p>
+      </header>
+
+      {view.kind === "intake" ? (
+        <IntakeForm
+          notice={view.notice}
+          busy={false}
+          onSubmit={(input) => {
+            void handleSubmit(input);
+          }}
+        />
+      ) : null}
+
+      {view.kind === "analyzing" ? (
+        <section className="state-panel" data-testid="analyzing" aria-live="polite">
+          <h2>正在分析</h2>
+          <p>正在提取事实、生成替代视角并收束为一个行动，请稍候。</p>
+        </section>
+      ) : null}
+
+      {view.kind === "result" ? (
+        <section data-testid="result-view" aria-live="polite">
+          <h2 tabIndex={-1} data-testid="result-heading">
+            分析结果
+          </h2>
+        </section>
+      ) : null}
+
+      {view.kind === "safety" ? (
+        <section data-testid="safety-view" aria-live="assertive" />
+      ) : null}
+
+      {view.kind === "stop_loss" ? (
+        <section data-testid="stop-loss-view" />
+      ) : null}
+
+      {view.kind === "error" ? (
+        <section data-testid="error-view" aria-live="assertive">
+          <p>{view.message}</p>
+        </section>
+      ) : null}
+    </main>
+  );
 }
