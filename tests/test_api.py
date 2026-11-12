@@ -216,3 +216,30 @@ def test_overlong_input_returns_422(client):
     )
 
     assert response.status_code == 422
+
+
+def test_insufficient_balance_is_reported_without_retry(client):
+    from mirror_api.llm import LLMTransportError
+
+    class BalanceLLM:
+        def complete(self, request):
+            raise LLMTransportError(
+                "upstream 402",
+                code="llm_insufficient_balance",
+                user_message="模型账户余额不足或额度已用尽，请充值或更换模型后重试。",
+                status_code=402,
+                retryable=False,
+            )
+
+    client.app.state.llm = BalanceLLM()
+
+    response = client.post(
+        "/api/analyses", json={"facts": "我发了三条消息", "thoughts": ""}
+    )
+
+    assert response.status_code == 502
+    body = response.json()
+    assert body["status"] == "error"
+    assert body["code"] == "llm_insufficient_balance"
+    assert body["retryable"] is False
+    assert "余额不足" in body["message"]

@@ -64,9 +64,9 @@ def create_app(
         request: Request, exc: LLMTransportError
     ) -> JSONResponse:
         payload = ErrorResponse(
-            code="llm_unavailable",
-            message="分析暂时失败，请重试。",
-            retryable=True,
+            code=exc.code,
+            message=exc.user_message,
+            retryable=exc.retryable,
         )
         return JSONResponse(status_code=502, content=payload.model_dump())
 

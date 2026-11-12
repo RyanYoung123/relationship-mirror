@@ -160,7 +160,24 @@ Content-Type: application/json
 }
 ```
 
-可能的 `code`：`fact_extraction_empty`、`interpretation_failed`、`action_failed`、`llm_unavailable`。任何阶段失败都不会返回部分结果。
+可能的 `code`：
+
+| code | 含义 | retryable |
+| --- | --- | --- |
+| `fact_extraction_empty` | 两次事实提取都没有产出可用事实 | `true` |
+| `interpretation_failed` | 两次解读层都没有产出 2–3 个合法视角 | `true` |
+| `action_failed` | 两次行动层都没有产出合法行动 | `true` |
+| `llm_unavailable` | 模型服务网络错误或 5xx | `true` |
+| `llm_rate_limited` | 模型限流（429） | `true` |
+| `llm_empty_response` | 模型返回空内容 | `true` |
+| `llm_not_configured` | 未配置 `MIRROR_OPENAI_API_KEY` | `false` |
+| `llm_auth_failed` | 凭证无效（401） | `false` |
+| `llm_insufficient_balance` | 账户余额不足或额度用尽（402） | `false` |
+| `llm_forbidden` | 无权访问该模型（403），例如在外部客户端使用免费模型 | `false` |
+| `llm_model_not_found` | 模型 ID 不存在（404） | `false` |
+| `llm_request_rejected` | 其他 4xx 参数/模型不兼容 | `false` |
+
+`retryable: false` 表示原样重试不会成功，前端只显示「返回输入」；`true` 时额外显示「重试」。任何阶段失败都不会返回部分结果。
 
 ## 4. 422 与 502 的区别
 

@@ -44,8 +44,58 @@ def test_complete_sends_one_system_and_one_user_message():
 def test_missing_api_key_fails_on_call_not_construction():
     client = OpenAICompatibleClient(settings(openai_api_key=""))
 
-    with pytest.raises(LLMTransportError):
+    with pytest.raises(LLMTransportError) as excinfo:
         client.complete(LLMRequest(stage="fact", system="S", user="U"))
+
+    error = excinfo.value
+    assert error.code == "llm_not_configured"
+    assert error.retryable is False
+
+
+def test_upstream_insufficient_balance_is_actionable_and_not_retryable():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            402,
+            json={
+                "error": {
+                    "type": "invalid_request_error",
+                    "message": "Insufficient balance. Top up at https://opencode.ai/console.",
+                }
+            },
+        )
+
+    client = OpenAICompatibleClient(
+        settings(),
+        http_client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+
+    with pytest.raises(LLMTransportError) as excinfo:
+        client.complete(LLMRequest(stage="fact", system="S", user="U"))
+
+    error = excinfo.value
+    assert error.status_code == 402
+    assert error.code == "llm_insufficient_balance"
+    assert error.retryable is False
+    assert "余额不足" in error.user_message
+
+
+def test_upstream_forbidden_explains_free_model_restriction():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(403, json={"error": {"message": "forbidden"}})
+
+    client = OpenAICompatibleClient(
+        settings(),
+        http_client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+
+    with pytest.raises(LLMTransportError) as excinfo:
+        client.complete(LLMRequest(stage="fact", system="S", user="U"))
+
+    error = excinfo.value
+    assert error.status_code == 403
+    assert error.code == "llm_forbidden"
+    assert error.retryable is False
+    assert "免费模型" in error.user_message
 
 
 def test_transport_error_does_not_leak_user_content():
