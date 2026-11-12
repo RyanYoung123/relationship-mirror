@@ -1,4 +1,5 @@
-import type { Perspective } from "@/lib/types";
+import type { AnchorMatch, Perspective } from "@/lib/types";
+import AnchorTrigger from "@/components/AnchorTrigger";
 
 const UNSUPPORTED_HINT = "有一点在你的描述中没有直接的事实依据";
 const LOW_CONFIDENCE_HINT = "展开低置信度推演";
@@ -6,7 +7,9 @@ const LOW_CONFIDENCE_HINT = "展开低置信度推演";
 interface PerspectiveCardProps {
   perspective: Perspective;
   selected: boolean;
+  anchor?: AnchorMatch;
   onSelect: (id: string) => void;
+  onOpenAnchor?: (match: AnchorMatch) => void;
 }
 
 function PerspectiveBody({ perspective }: { perspective: Perspective }) {
@@ -23,7 +26,9 @@ function PerspectiveBody({ perspective }: { perspective: Perspective }) {
 export default function PerspectiveCard({
   perspective,
   selected,
+  anchor,
   onSelect,
+  onOpenAnchor,
 }: PerspectiveCardProps) {
   const body = <PerspectiveBody perspective={perspective} />;
 
@@ -79,6 +84,10 @@ export default function PerspectiveCard({
       {content}
 
       <p className="boundary-notice">{perspective.boundary_notice}</p>
+
+      {anchor && onOpenAnchor ? (
+        <AnchorTrigger match={anchor} onOpen={onOpenAnchor} />
+      ) : null}
     </article>
   );
 }

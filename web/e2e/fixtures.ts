@@ -68,7 +68,9 @@ export const okResponse: OkResponse = {
     text: "你看到消息的时候，当时在忙什么？",
     evidence_ids: ["E-001"],
   },
-  anchors: [],
+  anchors: [
+    { perspective_id: "P-003", anchor: anchorFixture },
+  ],
   boundary_notice: BOUNDARY_NOTICE,
 };
 

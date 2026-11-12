@@ -2,13 +2,21 @@
 
 import { useState } from "react";
 import ActionCard from "@/components/ActionCard";
+import AnchorDrawer from "@/components/AnchorDrawer";
 import FactList from "@/components/FactList";
 import PerspectiveCard from "@/components/PerspectiveCard";
-import type { OkResponse } from "@/lib/types";
+import type { AnchorMatch, OkResponse } from "@/lib/types";
 
 export default function AnalysisResult({ data }: { data: OkResponse }) {
   const [highlightedIds, setHighlightedIds] = useState<Set<string>>(new Set());
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [openAnchor, setOpenAnchor] = useState<AnchorMatch | null>(null);
+
+  const anchorsByPerspective = new Map(
+    data.anchors
+      .filter((match) => match.anchor.license_status === "licensed")
+      .map((match) => [match.perspective_id, match]),
+  );
 
   function selectPerspective(id: string): void {
     const perspective = data.perspectives.find((item) => item.id === id);
@@ -39,7 +47,9 @@ export default function AnalysisResult({ data }: { data: OkResponse }) {
                 key={perspective.id}
                 perspective={perspective}
                 selected={selectedId === perspective.id}
+                anchor={anchorsByPerspective.get(perspective.id)}
                 onSelect={selectPerspective}
+                onOpenAnchor={setOpenAnchor}
               />
             ))}
           </div>
@@ -47,6 +57,13 @@ export default function AnalysisResult({ data }: { data: OkResponse }) {
       </div>
 
       <ActionCard action={data.action} />
+
+      {openAnchor ? (
+        <AnchorDrawer
+          match={openAnchor}
+          onClose={() => setOpenAnchor(null)}
+        />
+      ) : null}
     </section>
   );
 }
