@@ -14,11 +14,11 @@
 
 ## 3. 提交后的情绪确认过渡态（empathetic-reception）
 
-- [ ] 3.1 新建 `web/components/EmpathyTransition.tsx`：容器 `data-testid="empathy-transition"`、`role="status"`、`aria-live="polite"`；第 0.0 秒显示 `empathy-line-1`「我看到了你的委屈。」，第 1.0 秒隐藏第一句并显示 `empathy-line-2`「现在，让我们看看，除了你的推测，那些可观察的事实是什么。」；两句均不使用 emoji。
+- [x] 3.1 安装 `framer-motion`，新建 `web/components/EmpathyTransition.tsx`：容器 `empathy-transition`、`role="status"`、`aria-live="polite"`；第 0.0–0.8 秒淡入 `empathy-line-1`「我看到了你的委屈。」，0.8–1.0 秒淡出；第 1.0–1.8 秒淡入 `empathy-line-2`「现在，让我们看看，除了你的推测，那些可观察的事实是什么。」；1.8 秒触发 `onComplete`；遮罩为 `var(--bg)` 纯色全屏，无 Spinner、无图标、无 emoji；验证：`npm --prefix web run typecheck` 与 `npm --prefix web run build` 通过。
 - [ ] 3.2 在 `web/app/page.tsx` 接入过渡态状态机：预检 `ok` 后立即并行发起 `/api/analyses` 并进入 `confirming`；响应在 1.5 秒前到达时缓存并等到 1.5 秒再切视图；1.5–2.0 秒之间到达则立即切换；超过 2.0 秒先显示 `data-testid="waiting-state"`「正在整理事实与推演…」；`stop_loss` 响应到达时立即切止损页；`crisis`/`needs_revision`/`empty_facts` 不进入过渡态；验证：`npm --prefix web run typecheck` 通过。
 - [ ] 3.3 新增 `web/e2e/empathy-transition.spec.ts`：记录点击时间戳，断言第 1 句先出现、第 2 句在后且第 1 句已隐藏、结果页在 ≥1450ms 后才出现、全程无 Spinner/`Loading` 字样；验证：`npm --prefix web run test:e2e -- e2e/empathy-transition.spec.ts` 通过（对应验收证据 2：1.5 秒以上且按顺序显示两句微文案）。
 - [ ] 3.4 在同一 spec 增加慢响应用例：将 `/api/analyses` 延迟 3 秒返回，断言 2.1 秒时两句情绪文案均已隐藏、`waiting-state` 可见、无 Spinner；响应到达后进入结果页；验证：慢响应用例通过。
-- [ ] 3.5 在 `globals.css` 为过渡态增加淡入淡出样式（`opacity` + `var(--motion-fade)` + `var(--ease-calm)`），并在 `prefers-reduced-motion: reduce` 下瞬时切换、保持时间点不变；验证：Playwright 在 reduced-motion 上下文中仍能按 0.0s/1.0s 看到两句文案。
+- [ ] 3.5 在 `EmpathyTransition` 中使用 `useReducedMotion`：为真时把淡入淡出时长设为 0，但保留 0.8 / 1.0 / 1.8 秒时间点；验证：Playwright 在 `reducedMotion: "reduce"` 上下文中仍能在 0.0s / 1.0s 看到两句文案（在 3.3 的 spec 中实现）。
 
 ## 4. 止损文案与操作（empathetic-reception）
 

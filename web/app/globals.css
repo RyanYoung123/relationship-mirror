@@ -184,6 +184,33 @@ textarea {
   padding: 24px;
 }
 
+.empathy-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: var(--bg);
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.empathy-stage {
+  display: grid;
+  place-items: center;
+  max-width: 38rem;
+  min-height: 9rem;
+  text-align: center;
+}
+
+.empathy-line {
+  grid-area: 1 / 1;
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: clamp(20px, 2.6vw, 26px);
+  line-height: 1.7;
+}
+
 .result-grid {
   display: grid;
   gap: 24px;
