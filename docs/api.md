@@ -160,7 +160,7 @@ Content-Type: application/json
 }
 ```
 
-可能的 `code`：`fact_extraction_empty`、`interpretation_failed`、`action_failed`。任何阶段失败都不会返回部分结果。
+可能的 `code`：`fact_extraction_empty`、`interpretation_failed`、`action_failed`、`llm_unavailable`。任何阶段失败都不会返回部分结果。
 
 ## 4. 422 与 502 的区别
 

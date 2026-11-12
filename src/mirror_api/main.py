@@ -7,17 +7,14 @@ from fastapi.responses import JSONResponse
 from mirror_api.anchors import AnchorRepository
 from mirror_api.api import analyses, health, intake
 from mirror_api.config import Settings
-from mirror_api.llm import LLMClient, LLMRequest
+from mirror_api.llm import (
+    LLMClient,
+    LLMTransportError,
+    OpenAICompatibleClient,
+)
 from mirror_api.pipeline import PipelineError
 from mirror_api.schemas import ErrorResponse
 from mirror_api.sessions import SessionStore
-
-
-class _UnconfiguredLLM:
-    """Placeholder until a provider client is configured (see Task 13)."""
-
-    def complete(self, request: LLMRequest) -> str:  # pragma: no cover - config error
-        raise RuntimeError("MIRROR_OPENAI_API_KEY is not configured")
 
 
 def create_app(
@@ -30,7 +27,7 @@ def create_app(
     settings = settings or Settings()
     app = FastAPI(title="照见 Mirror", version="0.1.0")
     app.state.settings = settings
-    app.state.llm = llm or _UnconfiguredLLM()
+    app.state.llm = llm or OpenAICompatibleClient(settings)
     app.state.anchor_repo = anchor_repo or AnchorRepository.from_file(
         settings.anchor_data_path
     )
@@ -57,6 +54,17 @@ def create_app(
     ) -> JSONResponse:
         payload = ErrorResponse(
             code=exc.code,
+            message="分析暂时失败，请重试。",
+            retryable=True,
+        )
+        return JSONResponse(status_code=502, content=payload.model_dump())
+
+    @app.exception_handler(LLMTransportError)
+    def _handle_transport_error(
+        request: Request, exc: LLMTransportError
+    ) -> JSONResponse:
+        payload = ErrorResponse(
+            code="llm_unavailable",
             message="分析暂时失败，请重试。",
             retryable=True,
         )
