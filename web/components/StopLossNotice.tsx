@@ -32,7 +32,7 @@ export default function StopLossNotice({
           className="primary"
           onClick={() => setShowAction(true)}
         >
-          把这个问题问出来
+          把这个问题问出来（回顾行动卡）
         </button>
         <button type="button" className="secondary" onClick={onLetGo}>
           暂时放下

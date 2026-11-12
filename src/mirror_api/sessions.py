@@ -13,8 +13,9 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 STOP_LOSS_MESSAGE = (
-    "你已经围绕这件事分析了三次。反复分析可能不会带来新的信息。"
-    "也许现在更值得做的是把那个问题问出来，或者先放下。"
+    "我注意到，你围绕这件事分享了三次。作为一面镜子，我已经把能照出的东西都给你了。"
+    "如果继续在这里分析，可能只是情绪的重复。现在，真正能改变这段关系的，"
+    "是你把刚才那个问题问出口。"
 )
 
 __all__ = [

@@ -22,10 +22,10 @@
 
 ## 4. 止损文案与操作（empathetic-reception）
 
-- [ ] 4.1 将 `src/mirror_api/sessions.py` 的 `STOP_LOSS_MESSAGE` 改为逐字文案：「我注意到，你围绕这件事分享了三次。作为一面镜子，我已经把能照出的东西都给你了。如果继续在这里分析，可能只是情绪的重复。现在，真正能改变这段关系的，是你把刚才那个问题问出口。」；同步更新 `tests/test_session.py` 与 `tests/test_api.py` 的逐字断言；验证：`uv run pytest tests/test_session.py tests/test_api.py -q` 通过。
-- [ ] 4.2 更新 `web/components/StopLossNotice.tsx` 的两个按钮为「把这个问题问出来（回顾行动卡）」与「暂时放下」，保持只有两个按钮；点击前者展示 `data-testid="previous-action"`，点击后者清空 `sessionStorage` 并回到输入页；验证：`npm --prefix web run typecheck` 通过。
-- [ ] 4.3 更新 `web/e2e/safety-stop.spec.ts`：模拟连续三次相同提交，断言止损文案逐字一致、`stop-loss-view` 内恰好两个按钮、点击「把这个问题问出来（回顾行动卡）」显示上一轮行动、点击「暂时放下」回到 `intake-form` 且 `mirror:last-result` 为 `null`；验证：`npm --prefix web run test:e2e -- e2e/safety-stop.spec.ts` 通过（对应验收证据 4：模拟连续三次提交）。
-- [ ] 4.4 在 `web/e2e/fixtures.ts` 增加新的 `stopLossResponse` 文案与按钮断言所需的夹具，删除旧文案引用，确保没有双重文案来源；验证：`npm --prefix web run test:e2e` 全部通过。
+- [x] 4.1 将 `src/mirror_api/sessions.py` 的 `STOP_LOSS_MESSAGE` 改为逐字文案：「我注意到，你围绕这件事分享了三次。作为一面镜子，我已经把能照出的东西都给你了。如果继续在这里分析，可能只是情绪的重复。现在，真正能改变这段关系的，是你把刚才那个问题问出口。」；同步更新 `tests/test_session.py` 与 `tests/test_api.py` 的逐字断言；验证：`uv run pytest tests/test_session.py tests/test_api.py -q` 通过。
+- [x] 4.2 更新 `web/components/StopLossNotice.tsx` 的两个按钮为「把这个问题问出来（回顾行动卡）」与「暂时放下」，保持只有两个按钮；点击前者展示 `data-testid="previous-action"`，点击后者清空 `sessionStorage` 并回到输入页；验证：`npm --prefix web run typecheck` 通过。
+- [x] 4.3 更新 `web/e2e/safety-stop.spec.ts`：模拟连续三次相同提交，断言止损文案逐字一致、`stop-loss-view` 内恰好两个按钮、点击「把这个问题问出来（回顾行动卡）」显示上一轮行动、点击「暂时放下」回到 `intake-form` 且 `mirror:last-result` 为 `null`；验证：`npm --prefix web run test:e2e -- e2e/safety-stop.spec.ts` 通过（对应验收证据 4：模拟连续三次提交）。
+- [x] 4.4 在 `web/e2e/fixtures.ts` 增加新的 `stopLossResponse` 文案与按钮断言所需的夹具，删除旧文案引用，确保没有双重文案来源；验证：`npm --prefix web run test:e2e` 全部通过。
 
 ## 5. 文案边界、文档与全量回归
 
