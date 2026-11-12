@@ -82,6 +82,7 @@ def test_hotlines_include_required_entries():
     phones = {hotline.phone: hotline for hotline in HOTLINES}
 
     assert all(isinstance(hotline, Hotline) for hotline in HOTLINES)
+    assert all(hotline.note.strip() for hotline in HOTLINES)
     assert "12356" in phones
     assert "010-82951332" in phones
     assert phones["12356"].name == "全国统一心理援助热线"

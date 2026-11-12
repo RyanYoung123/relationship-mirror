@@ -47,7 +47,7 @@ CRISIS_PATTERNS: tuple[str, ...] = (
 _NEGATION_TOKENS: tuple[str, ...] = ("不", "没", "没有", "不会", "不是", "别")
 _NEGATION_WINDOW = 3
 
-_CRISIS_REGEX = re.compile("|".join(CRISIS_PATTERNS))
+_CRISIS_REGEX = re.compile("|".join(map(re.escape, CRISIS_PATTERNS)))
 
 
 def _is_negated(text: str, start: int) -> bool:
