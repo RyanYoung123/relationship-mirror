@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import IntakeForm from "@/components/IntakeForm";
+import AnalysisResult from "@/components/AnalysisResult";
 import { ApiError, analyze, validateIntake } from "@/lib/api";
 import type {
   AnalyzeRequest,
@@ -116,13 +117,7 @@ export default function HomePage() {
         </section>
       ) : null}
 
-      {view.kind === "result" ? (
-        <section data-testid="result-view" aria-live="polite">
-          <h2 tabIndex={-1} data-testid="result-heading">
-            分析结果
-          </h2>
-        </section>
-      ) : null}
+      {view.kind === "result" ? <AnalysisResult data={view.data} /> : null}
 
       {view.kind === "safety" ? (
         <section data-testid="safety-view" aria-live="assertive" />
