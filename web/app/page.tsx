@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import IntakeForm from "@/components/IntakeForm";
 import AnalysisResult from "@/components/AnalysisResult";
+import ResultActions from "@/components/ResultActions";
 import { ApiError, analyze, validateIntake } from "@/lib/api";
+import { clearResult, loadResult, saveResult } from "@/lib/storage";
 import type {
   AnalyzeRequest,
   CrisisResponse,
@@ -23,11 +25,19 @@ type View =
 export default function HomePage() {
   const [view, setView] = useState<View>({ kind: "intake" });
 
+  useEffect(() => {
+    const saved = loadResult();
+    if (saved) {
+      setView({ kind: "result", data: saved });
+    }
+  }, []);
+
   async function runAnalysis(input: AnalyzeRequest): Promise<void> {
     setView({ kind: "analyzing" });
     try {
       const data = await analyze(input);
       if (data.status === "ok") {
+        saveResult(data);
         setView({ kind: "result", data });
         return;
       }
@@ -117,7 +127,26 @@ export default function HomePage() {
         </section>
       ) : null}
 
-      {view.kind === "result" ? <AnalysisResult data={view.data} /> : null}
+      {view.kind === "result" ? (
+        <>
+          <AnalysisResult data={view.data} />
+          <ResultActions
+            onReread={() => {
+              document
+                .querySelector<HTMLElement>('[data-testid="result-heading"]')
+                ?.focus();
+            }}
+            onSupplement={() => {
+              clearResult();
+              setView({ kind: "intake" });
+            }}
+            onReturn={() => {
+              clearResult();
+              setView({ kind: "intake" });
+            }}
+          />
+        </>
+      ) : null}
 
       {view.kind === "safety" ? (
         <section data-testid="safety-view" aria-live="assertive" />

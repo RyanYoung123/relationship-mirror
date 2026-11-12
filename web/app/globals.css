@@ -300,3 +300,23 @@ textarea {
   font-weight: 600;
   margin: 0 0 6px;
 }
+
+.result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.secondary {
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink);
+  padding: 11px 22px;
+}
+
+.secondary:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
