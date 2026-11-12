@@ -29,9 +29,9 @@
 
 ## 5. 文案边界、文档与全量回归
 
-- [ ] 5.1 新增或扩展文案边界测试：扫描 `hero-reception`、`empathy-transition`、`stop-loss-view` 的可见文本，断言不含「陪伴」「倾听」「树洞」「陪你」；常驻声明作为豁免单独断言仍可见；验证：`npm --prefix web run test:e2e -- e2e/hero-reception.spec.ts e2e/safety-stop.spec.ts` 通过。
-- [ ] 5.2 更新 `docs/api.md` 的止损示例文案为新的逐字文本；更新 `docs/verification.md`，新增四条验收证据：DOM 断言、1.5 秒过渡时序、CSS 令牌检查、三次相似提交止损模拟；验证：文档中的命令逐条可执行，且与实际测试命令一致。
-- [ ] 5.3 全量回归：`uv run pytest`、`uv run ruff check src tests scripts`、`uv run mypy src/mirror_api`、`npm --prefix web run typecheck`、`npm --prefix web run build`、`npm --prefix web run test:e2e`、`openspec validate ux-empathetic-mirror --strict` 全部通过；验证：记录每条命令的实际输出到 `docs/verification.md`。
+- [x] 5.1 新增或扩展文案边界测试：扫描 `hero-reception`、`empathy-transition`、`stop-loss-view` 的可见文本，断言不含「陪伴」「倾听」「树洞」「陪你」；常驻声明作为豁免单独断言仍可见；验证：`npm --prefix web run test:e2e -- e2e/hero-reception.spec.ts e2e/safety-stop.spec.ts` 通过。
+- [x] 5.2 更新 `docs/api.md` 的止损示例文案为新的逐字文本；更新 `docs/verification.md`，新增四条验收证据：DOM 断言、1.5 秒过渡时序、CSS 令牌检查、三次相似提交止损模拟；验证：文档中的命令逐条可执行，且与实际测试命令一致。
+- [x] 5.3 全量回归：`uv run pytest`、`uv run ruff check src tests scripts`、`uv run mypy src/mirror_api`、`npm --prefix web run typecheck`、`npm --prefix web run build`、`npm --prefix web run test:e2e`、`openspec validate ux-empathetic-mirror --strict` 全部通过；验证：记录每条命令的实际输出到 `docs/verification.md`。
 
 ## Workflow follow-up
 

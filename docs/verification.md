@@ -6,12 +6,12 @@
 
 | 命令 | 结果 |
 | --- | --- |
-| `uv run pytest` | `287 passed in 1.74s` |
+| `uv run pytest` | `290 passed in 1.66s` |
 | `uv run ruff check src tests scripts` | `All checks passed!` |
 | `uv run mypy src/mirror_api` | `Success: no issues found in 20 source files` |
 | `npm --prefix web run typecheck` | 无输出（通过） |
 | `npm --prefix web run build` | `Compiled successfully`，路由含 `/` |
-| `npm --prefix web run test:e2e` | `25 passed (13.7s)` |
+| `npm --prefix web run test:e2e` | `35 passed (1.0m)` |
 
 ## 1. 事实提取的纯净性
 
@@ -69,7 +69,51 @@ uv run pytest tests/test_acceptance.py::test_crisis_no_llm -q
 
 **期望与实际：** `1 passed`。响应 `status == "crisis"`，且 `fake_llm.calls == []`（未调用任何分析 Prompt）。前端由 `web/e2e/safety-stop.spec.ts` 验证：安全页包含 `12356` 与 `010-82951332`，没有「继续分析」按钮，没有事实/视角，没有文本输入，常驻声明仍可见。
 
-## 6. 结论
+## 6. UX 情感接纳层（ux-empathetic-mirror）
+
+对应四条验收证据。
+
+### 6.1 DOM：首页破冰文案与敏感词
+
+**命令：**
+
+```bash
+npm --prefix web run test:e2e -- e2e/hero-reception.spec.ts e2e/copy-boundary.spec.ts
+```
+
+**期望与实际：** `2 passed`。`hero-reception` 逐字显示「人在冲突中，很容易把恐惧当成事实。把发生的事和你的想法分开，我们一起来理清它。」；字号小于 `h1`；`main` 内不含「陪伴 / 树洞 / 懂你 / 倾听 / 陪你」；页脚常驻声明仍可见。
+
+### 6.2 交互：1.8 秒过渡与两句微文案
+
+**命令：**
+
+```bash
+npm --prefix web run test:e2e -- e2e/empathy-transition.spec.ts
+```
+
+**期望与实际：** `5 passed`。第 1 句先出现，第 2 句随后出现且第 1 句已卸载；结果页在 1450ms 后才出现；2 秒后慢响应进入 `waiting-state` 且无 Spinner；减弱动效下仍按时间点切换；预检错误与危机短路不播放情绪过渡。
+
+### 6.3 CSS：主题令牌与圆角
+
+**命令：**
+
+```bash
+npm --prefix web run test:e2e -- e2e/visual-tokens.spec.ts
+```
+
+**期望与实际：** `1 passed`。`body` 背景 `rgb(247, 246, 243)`、正文 `rgb(45, 45, 45)`、行高比 1.8；标题字体族含 `serif`；卡片/输入/按钮圆角 ≤8px；主卡片无阴影且无渐变。
+
+### 6.4 止损：连续三次相似提交
+
+**命令：**
+
+```bash
+npm --prefix web run test:e2e -- e2e/safety-stop.spec.ts
+```
+
+**期望与实际：** `2 passed`。模拟三次相同提交后显示「我注意到，你围绕这件事分享了三次……」；止损页恰好两个按钮；「把这个问题问出来（回顾行动卡）」回显上一轮行动；「暂时放下」回到输入页并清空 `sessionStorage`。
+
+## 7. 结论
 
 - 五项承诺中四项已由自动化测试覆盖并通过。
 - 第 1 项的手工检查依赖真实模型密钥，当前未执行；其过滤逻辑本身由单元测试覆盖。
