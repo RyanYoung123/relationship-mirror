@@ -104,6 +104,14 @@ textarea {
   max-width: 720px;
 }
 
+.hero-reception {
+  color: var(--muted);
+  font-size: 17px;
+  line-height: var(--leading-body);
+  margin: 0 0 24px;
+  max-width: 62ch;
+}
+
 .intake {
   display: grid;
   gap: 24px;

@@ -9,8 +9,8 @@
 
 ## 2. 首页接纳文案（empathetic-reception）
 
-- [ ] 2.1 在 `web/components/IntakeForm.tsx` 主标题下方新增 `data-testid="hero-reception"` 区域，逐字渲染：「人在冲突中，很容易把恐惧当成事实。把发生的事和你的想法分开，我们一起来理清它。」并使用次级样式（字号 17px、`var(--muted)`、最大宽度 62ch）；验证：`npm --prefix web run typecheck` 通过，页面可见该文案。
-- [ ] 2.2 新增 `web/e2e/hero-reception.spec.ts`：断言文案逐字一致、位于 `hero-reception`、计算字号小于 `h1`；扫描 `hero-reception` 文本不含「陪伴」「倾听」「树洞」「陪你」；同时断言常驻声明「这是一个关系分析工具，不是情感陪伴服务。」仍可见；验证：`npm --prefix web run test:e2e -- e2e/hero-reception.spec.ts` 通过（对应验收证据 1：DOM 断言）。
+- [x] 2.1 在 `web/components/IntakeForm.tsx` 主标题下方新增 `data-testid="hero-reception"` 区域，逐字渲染：「人在冲突中，很容易把恐惧当成事实。把发生的事和你的想法分开，我们一起来理清它。」并使用次级样式（字号 17px、`var(--muted)`、最大宽度 62ch）；验证：`npm --prefix web run typecheck` 通过，页面可见该文案。
+- [x] 2.2 新增 `web/e2e/hero-reception.spec.ts`：断言文案逐字一致、位于 `hero-reception`、计算字号小于 `h1`；扫描 `hero-reception` 文本不含「陪伴」「倾听」「树洞」「陪你」；同时断言常驻声明「这是一个关系分析工具，不是情感陪伴服务。」仍可见；验证：`npm --prefix web run test:e2e -- e2e/hero-reception.spec.ts` 通过（对应验收证据 1：DOM 断言）。
 
 ## 3. 提交后的情绪确认过渡态（empathetic-reception）
 

@@ -18,14 +18,19 @@ export default function IntakeForm({
   const [thoughts, setThoughts] = useState("");
 
   return (
-    <form
-      className="intake"
-      data-testid="intake-form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSubmit({ facts, thoughts });
-      }}
-    >
+    <>
+      <p className="hero-reception" data-testid="hero-reception">
+        人在冲突中，很容易把恐惧当成事实。把发生的事和你的想法分开，我们一起来理清它。
+      </p>
+
+      <form
+        className="intake"
+        data-testid="intake-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSubmit({ facts, thoughts });
+        }}
+      >
       <div className="field">
         <label htmlFor="facts-field">
           发生了什么
@@ -74,6 +79,7 @@ export default function IntakeForm({
           {notice}
         </p>
       ) : null}
-    </form>
+      </form>
+    </>
   );
 }
