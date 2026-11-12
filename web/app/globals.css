@@ -320,3 +320,57 @@ textarea {
   border-color: var(--accent);
   color: var(--accent);
 }
+
+.safety,
+.stop-loss {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 6px solid var(--warn);
+  border-radius: 16px;
+  padding: 26px 28px;
+}
+
+.safety-message,
+.stop-loss-message {
+  font-size: 17px;
+}
+
+.hotline-list {
+  display: grid;
+  gap: 10px;
+  list-style: none;
+  margin: 18px 0 0;
+  padding: 0;
+}
+
+.hotline {
+  background: var(--warn-soft);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.hotline div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: space-between;
+}
+
+.hotline p {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 4px 0 0;
+}
+
+.hotline-phone a {
+  color: var(--warn);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.previous-action {
+  background: var(--accent-soft);
+  border-radius: 10px;
+  font-weight: 600;
+  padding: 14px 16px;
+}

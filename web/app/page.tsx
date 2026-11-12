@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import IntakeForm from "@/components/IntakeForm";
 import AnalysisResult from "@/components/AnalysisResult";
 import ResultActions from "@/components/ResultActions";
+import SafetyNotice from "@/components/SafetyNotice";
+import StopLossNotice from "@/components/StopLossNotice";
 import { ApiError, analyze, validateIntake } from "@/lib/api";
 import { clearResult, loadResult, saveResult } from "@/lib/storage";
 import type {
@@ -148,12 +150,16 @@ export default function HomePage() {
         </>
       ) : null}
 
-      {view.kind === "safety" ? (
-        <section data-testid="safety-view" aria-live="assertive" />
-      ) : null}
+      {view.kind === "safety" ? <SafetyNotice data={view.data} /> : null}
 
       {view.kind === "stop_loss" ? (
-        <section data-testid="stop-loss-view" />
+        <StopLossNotice
+          data={view.data}
+          onLetGo={() => {
+            clearResult();
+            setView({ kind: "intake" });
+          }}
+        />
       ) : null}
 
       {view.kind === "error" ? (
