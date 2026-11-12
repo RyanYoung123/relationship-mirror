@@ -50,4 +50,7 @@ test("网络错误也可重试", async ({ page }) => {
 
   await expect(page.getByTestId("error-view")).toContainText("网络连接失败");
   await expect(page.getByRole("button", { name: "重试" })).toBeVisible();
+
+  await page.getByRole("button", { name: "返回输入" }).click();
+  await expect(page.getByTestId("intake-form")).toBeVisible();
 });

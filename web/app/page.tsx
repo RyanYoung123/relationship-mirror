@@ -170,6 +170,9 @@ export default function HomePage() {
           onRetry={() => {
             void runAnalysis(view.input);
           }}
+          onBack={() => {
+            setView({ kind: "intake" });
+          }}
         />
       ) : null}
     </main>
