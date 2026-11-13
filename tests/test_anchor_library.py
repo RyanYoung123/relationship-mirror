@@ -15,6 +15,7 @@ from mirror_api.anchors import (
 )
 
 LEGACY_FIXTURE = Path(__file__).parent / "fixtures" / "anchors_licensed.json"
+ZHIHU_FIXTURE = Path(__file__).parent / "fixtures" / "zhihu_anchor_library.json"
 
 
 def write_rows(tmp_path, rows):
@@ -176,3 +177,36 @@ def test_legacy_format_still_loads():
         "unlicensed",
         "pending",
     }
+
+
+def test_zhihu_fixture_loads_three_entries():
+    repo = AnchorRepository.from_file(ZHIHU_FIXTURE)
+    entries = repo.all_entries()
+
+    assert len(entries) == 3
+    assert entries[0].license_status == "licensed"
+    assert entries[0].is_consult_open is True
+    assert entries[0].consult_url == "https://www.zhihu.com/people/linjian-youfeng"
+    assert entries[0].scene_tags == ("冷暴力", "已读不回")
+
+    assert entries[1].license_status == "licensed"
+    assert entries[1].is_consult_open is False
+    assert entries[1].consult_url == ""
+    assert entries[1].scene_tags == ()
+
+    assert entries[2].license_status == "pending"
+    assert entries[2].scene_tags == ("冷暴力",)
+
+
+def test_pending_fixture_entry_never_matches():
+    repo = AnchorRepository.from_file(ZHIHU_FIXTURE)
+
+    matched = repo.match(["冷暴力"])
+    assert [entry.id for entry in matched] == ["zhihu-1"]
+
+    pending = [
+        entry for entry in repo.all_entries() if entry.license_status == "pending"
+    ]
+    assert len(pending) == 1
+    with pytest.raises(LicenseBoundaryError):
+        to_card(pending[0])
