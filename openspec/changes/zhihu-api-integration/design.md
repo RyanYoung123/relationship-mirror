@@ -116,14 +116,14 @@
 
 ### 7. 前端咨询链接
 
-`AnchorCard` 增加可选 `consult_url`。
+`AnchorCard` 增加可选 `is_consult_open` 与 `consult_url`。前端优先读取 `is_consult_open`，缺失时回退 `consultation_open`。
 
 `AnchorDrawer` 的两个出口：
 
-- 「去原帖看看」：始终为 `source_url` 的 `_blank` 链接。
-- 「向本人提问」：
-  - `consultation_open && consult_url` → `<a href={consult_url} target="_blank" rel="noopener noreferrer">`，使用 accent 高亮样式；
-  - 否则保持 disabled `<button>`。
+- 「去原帖看看」：始终存在的按钮，点击执行 `window.open(source_url, "_blank", "noopener,noreferrer")`。
+- 咨询按钮：
+  - `is_consult_open === false` 或 `consult_url` 为空 → 置灰不可点击的「暂未开放咨询」，下方显示「你可以去原帖评论区参与讨论，或直接在知乎发起提问。」；
+  - `is_consult_open === true && consult_url` 非空 → 高亮按钮「向 @<author> 提问」，点击执行 `window.open(consult_url, "_blank", "noopener,noreferrer")`。
 
 不增加第三个出口，不打开 AI 对话。
 

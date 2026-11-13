@@ -8,6 +8,10 @@ interface AnchorDrawerProps {
   onClose: () => void;
 }
 
+function openInNewTab(url: string): void {
+  window.open(url, "_blank", "noopener,noreferrer");
+}
+
 export default function AnchorDrawer({ match, onClose }: AnchorDrawerProps) {
   useEffect(() => {
     function handleKey(event: KeyboardEvent): void {
@@ -25,6 +29,10 @@ export default function AnchorDrawer({ match, onClose }: AnchorDrawerProps) {
   }
 
   const year = anchor.published_at.slice(0, 4);
+  const isConsultOpen =
+    anchor.is_consult_open ?? anchor.consultation_open;
+  const consultUrl = (anchor.consult_url ?? "").trim();
+  const canConsult = isConsultOpen && consultUrl.length > 0;
 
   return (
     <div className="anchor-layer">
@@ -56,21 +64,35 @@ export default function AnchorDrawer({ match, onClose }: AnchorDrawerProps) {
         </p>
 
         <div className="anchor-actions">
-          <a
-            className="secondary"
-            href={anchor.source_url}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            去原帖看看
-          </a>
           <button
             type="button"
             className="secondary"
-            disabled={!anchor.consultation_open}
+            onClick={() => openInNewTab(anchor.source_url)}
           >
-            向本人提问
+            去原帖看看
           </button>
+
+          <div className="consult-block">
+            {canConsult ? (
+              <button
+                type="button"
+                className="consult-active"
+                onClick={() => openInNewTab(consultUrl)}
+              >
+                向 @{anchor.author} 提问
+              </button>
+            ) : (
+              <button type="button" className="consult-disabled" disabled>
+                暂未开放咨询
+              </button>
+            )}
+
+            {!canConsult ? (
+              <p className="consult-hint">
+                你可以去原帖评论区参与讨论，或直接在知乎发起提问。
+              </p>
+            ) : null}
+          </div>
         </div>
       </section>
     </div>

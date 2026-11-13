@@ -39,6 +39,8 @@ export interface AnchorCard {
   license_status: LicenseStatus;
   scene_tags: string[];
   consultation_open: boolean;
+  is_consult_open?: boolean;
+  consult_url?: string;
 }
 
 export interface AnchorMatch {

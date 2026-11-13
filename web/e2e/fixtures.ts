@@ -24,6 +24,15 @@ export const anchorFixture: AnchorCard = {
   license_status: "licensed",
   scene_tags: ["冷暴力"],
   consultation_open: false,
+  is_consult_open: false,
+  consult_url: "",
+};
+
+export const openAnchorFixture: AnchorCard = {
+  ...anchorFixture,
+  consultation_open: true,
+  is_consult_open: true,
+  consult_url: "https://www.zhihu.com/consult/demo",
 };
 
 export const okResponse: OkResponse = {
@@ -154,4 +163,28 @@ export async function openResult(page: Page): Promise<void> {
   await page.goto("/");
   await fillAndSubmit(page);
   await expect(page.getByTestId("result-view")).toBeVisible();
+}
+
+export async function stubWindowOpen(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const opened: Array<[string, string]> = [];
+    (
+      window as unknown as { __opened: Array<[string, string]> }
+    ).__opened = opened;
+    window.open = ((url?: string | URL | null, target?: string) => {
+      opened.push([String(url ?? ""), target ?? ""]);
+      return null;
+    }) as typeof window.open;
+  });
+}
+
+export async function getOpenedWindows(
+  page: Page,
+): Promise<Array<[string, string]>> {
+  return page.evaluate(() => {
+    const opened = (
+      window as unknown as { __opened?: Array<[string, string]> }
+    ).__opened;
+    return opened ?? [];
+  });
 }

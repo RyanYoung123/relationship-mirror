@@ -28,8 +28,8 @@
 
 ## 5. 前端咨询链接
 
-- [ ] 5.1 在 `web/lib/types.ts` 为 `AnchorCard` 增加 `consult_url`；`AnchorDrawer` 在 `consultation_open && consult_url` 时渲染高亮的 `<a target="_blank" rel="noopener noreferrer">向本人提问</a>`，否则保持 disabled `<button>`；验证：`npm --prefix web run typecheck` 通过。
-- [ ] 5.2 更新 `web/e2e/anchor-drawer.spec.ts`：开放咨询且 URL 非空时抽屉内有两个链接（原帖 + 咨询），咨询链接 `target="_blank"`；未开放时仍为一个链接 + 一个 disabled 按钮；页面仍无 AI 分身入口；验证：`npm --prefix web run test:e2e -- e2e/anchor-drawer.spec.ts` 通过。
+- [x] 5.1 在 `web/lib/types.ts` 为 `AnchorCard` 增加可选 `is_consult_open` 与 `consult_url`；`AnchorDrawer` 优先读取 `is_consult_open`，缺失时回退 `consultation_open`；未开放或 `consult_url` 为空时显示 disabled「暂未开放咨询」并在下方显示提示；开放且 URL 非空时显示「向 @<author> 提问」并通过 `window.open(consult_url, "_blank")` 打开；「去原帖看看」始终存在并通过 `window.open(source_url, "_blank")` 打开；验证：`npm --prefix web run typecheck` 通过。
+- [x] 5.2 更新 `web/e2e/anchor-drawer.spec.ts`：未开放时抽屉内恰好两个按钮（「去原帖看看」+ disabled「暂未开放咨询」）与提示文案、无链接；开放咨询时按钮为「向 @作者 提问」，点击后记录 `window.open` 调用 `consult_url` 与 `source_url`；页面仍无 AI 分身入口；验证：`npm --prefix web run test:e2e -- e2e/anchor-drawer.spec.ts` 通过。
 
 ## 6. 配置、文档与全量回归
 

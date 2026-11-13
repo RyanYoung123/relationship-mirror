@@ -2,9 +2,12 @@ import { expect, test } from "@playwright/test";
 import {
   anchorFixture,
   fillAndSubmit,
+  getOpenedWindows,
   mockApi,
   okResponse,
+  openAnchorFixture,
   openResult,
+  stubWindowOpen,
 } from "./fixtures";
 
 test("命中锚点的视角显示入口，未命中不显示", async ({ page }) => {
@@ -35,17 +38,55 @@ test("面板只有两个出口且未开放咨询时置灰", async ({ page }) => 
   await page.getByTestId("anchor-trigger-P-003").click();
 
   const drawer = page.getByTestId("anchor-drawer");
-  await expect(drawer.getByRole("link")).toHaveCount(1);
+  await expect(drawer.getByRole("button")).toHaveCount(2);
   await expect(
-    drawer.getByRole("link", { name: "去原帖看看" }),
-  ).toHaveAttribute("href", anchorFixture.source_url);
-  await expect(drawer.getByRole("button")).toHaveCount(1);
+    drawer.getByRole("button", { name: "去原帖看看" }),
+  ).toBeVisible();
   await expect(
-    drawer.getByRole("button", { name: "向本人提问" }),
+    drawer.getByRole("button", { name: "暂未开放咨询" }),
   ).toBeDisabled();
+  await expect(
+    drawer.getByText(
+      "你可以去原帖评论区参与讨论，或直接在知乎发起提问。",
+    ),
+  ).toBeVisible();
+  await expect(drawer.getByRole("link")).toHaveCount(0);
   await expect(
     drawer.getByText(/AI 分身|AI 人格|模拟答主|和 TA 聊天/),
   ).toHaveCount(0);
+});
+
+test("开放咨询时使用 window.open 打开咨询与原帖", async ({ page }) => {
+  await stubWindowOpen(page);
+  await mockApi(page, {
+    validate: { status: "ok" },
+    analyze: {
+      ...okResponse,
+      anchors: [{ perspective_id: "P-003", anchor: openAnchorFixture }],
+    },
+  });
+  await page.goto("/");
+  await fillAndSubmit(page);
+  await expect(page.getByTestId("result-view")).toBeVisible();
+  await page.getByTestId("anchor-trigger-P-003").click();
+
+  const drawer = page.getByTestId("anchor-drawer");
+  await expect(
+    drawer.getByRole("button", { name: "向 @林间有风 提问" }),
+  ).toBeVisible();
+  await expect(
+    drawer.getByRole("button", { name: "暂未开放咨询" }),
+  ).toHaveCount(0);
+
+  await drawer
+    .getByRole("button", { name: "向 @林间有风 提问" })
+    .click();
+  await drawer.getByRole("button", { name: "去原帖看看" }).click();
+
+  expect(await getOpenedWindows(page)).toEqual([
+    [openAnchorFixture.consult_url ?? "", "_blank"],
+    [anchorFixture.source_url, "_blank"],
+  ]);
 });
 
 test("未授权锚点在客户端也不渲染", async ({ page }) => {
