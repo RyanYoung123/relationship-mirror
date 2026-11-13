@@ -12,7 +12,7 @@
 
 ## 1. 生效规则
 
-1. 锚点库为静态 JSON，MVP 不调用任何外部 API 实时检索或生成锚点。
+1. 运行时只读本地静态 JSON；知乎 API 仅由开发者通过离线脚本 `scripts/fetch_zhihu_anchors.py` 调用，不进入 FastAPI 请求路径。同步与字段清洗说明见 [`zhihu-api.md`](zhihu-api.md)。
 2. `AnchorRepository.match()` 只返回 `license_status == "licensed"`、且场景标签与请求有交集的条目。
 3. 匹配结果按 `upvotes` 降序，`limit` 默认 1；`match_anchors()` 对每个视角最多产出 1 条 `AnchorMatch`。
 4. `to_card()` 拒绝转换任何非 `licensed` 条目（抛出 `LicenseBoundaryError`），作为仓库边界之外的第二道保险。
@@ -37,6 +37,32 @@
 | `anchor-demo-post-argument-silence` | 演示答主丁 | `https://example.com/anchors/demo-post-argument-silence` | `pending` | 2026-11-11 | 否 |
 
 上述作者名、链接与原文均为占位内容，不代表真实答主；替换为真实数据时必须同步更新本表。
+
+## 3.1 离线同步数据的人工覆盖
+
+知乎脚本生成的 `data/anchor_library.json` 默认没有授权标记，加载时视为 `pending`，不会展示。用于本地演示时按以下步骤人工覆盖：
+
+1. 运行同步脚本（见 [`zhihu-api.md`](zhihu-api.md)）：
+
+   ```bash
+   python scripts/fetch_zhihu_anchors.py --keyword "冷暴力"
+   ```
+
+2. 编辑 `data/anchor_library.json` 中目标记录：
+   - `license_status` 改为 `"licensed"`（模型不支持 `"approved"`）；
+   - `scene_tags` 填入白名单内的标签，否则不会命中视角；
+   - 如答主开放咨询，设置 `is_consult_open: true` 与合法的 `consult_url`；
+   - 核对 `author_name`、`post_url`、`content` 与原始回答一致。
+3. 启动后端时指向同步文件：
+
+   ```bash
+   MIRROR_ANCHOR_DATA_PATH=data/anchor_library.json \
+     uv run uvicorn --app-dir src mirror_api.main:app --port 8000
+   ```
+
+4. 确认前端只在 `license_status == "licensed"` 且场景标签命中时展示入口；`pending` / `unlicensed` 条目永不出现。
+
+该文件已加入 `.gitignore`；不要把真实抓取内容提交到仓库。
 
 ## 4. 本地演示与测试数据
 
@@ -79,7 +105,7 @@ export MIRROR_ANCHOR_DATA_PATH=tests/fixtures/anchors_licensed.json
 - [ ] 每条锚点均有答主**书面授权**记录，并归档授权截图/邮件。
 - [ ] 原文片段与来源链接可公开访问，且与授权内容一致。
 - [ ] 作者名、发布时间、赞同数已核对（赞同数为复核时快照，允许随后变化）。
-- [ ] `consultation_open` 与答主本人意愿一致；未确认时一律填 `false`。
+- [ ] `is_consult_open` / `consultation_open` 与答主本人意愿一致；未确认时一律填 `false`；开放咨询时必须同时提供 `consult_url`。
 - [ ] 每条条目填写 `reviewed_at`，并将审核人姓名记入本文件头部。
 - [ ] 运行 `uv run pytest tests/test_anchors.py -q`、`uv run ruff check src tests`、`uv run mypy src/mirror_api` 全部通过。
 - [ ] 确认生产数据中不存在未复核的 `licensed` 条目。

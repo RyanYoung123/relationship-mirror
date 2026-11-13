@@ -1,4 +1,4 @@
-# 验收证据（2026-11-12）
+# 验收证据（2026-11-13）
 
 本文件对应六份 spec 中的五项可验证承诺。所有命令均从仓库根目录执行。
 
@@ -6,12 +6,12 @@
 
 | 命令 | 结果 |
 | --- | --- |
-| `uv run pytest` | `290 passed in 1.66s` |
+| `uv run pytest` | `337 passed in 2.16s` |
 | `uv run ruff check src tests scripts` | `All checks passed!` |
 | `uv run mypy src/mirror_api` | `Success: no issues found in 20 source files` |
 | `npm --prefix web run typecheck` | 无输出（通过） |
 | `npm --prefix web run build` | `Compiled successfully`，路由含 `/` |
-| `npm --prefix web run test:e2e` | `35 passed (1.0m)` |
+| `npm --prefix web run test:e2e` | `36 passed` |
 
 ## 1. 事实提取的纯净性
 
@@ -57,7 +57,7 @@ npm --prefix web run test:e2e -- e2e/no-chat-input.spec.ts
 npm --prefix web run test:e2e -- e2e/anchor-drawer.spec.ts
 ```
 
-**期望与实际：** `5 passed`。面板只包含 1 个原帖链接与 1 个「向本人提问」按钮（未开放咨询时置灰）；归属句为「这是 @林间有风 在 2023 年记录的真实经历，不是 AI 的推演」；`AI 分身 / AI 人格 / 模拟答主 / 和 TA 聊天` 均不出现；`unlicensed` 锚点在客户端也不渲染。
+**期望与实际：** `6 passed`。未开放咨询时抽屉内有两个按钮（「去原帖看看」与 disabled「暂未开放咨询」）及提示「你可以去原帖评论区参与讨论，或直接在知乎发起提问。」；开放咨询时按钮为「向 @林间有风 提问」，点击通过 `window.open(consult_url, "_blank")` 打开，原帖通过 `window.open(source_url, "_blank")` 打开；`AI 分身 / AI 人格 / 模拟答主 / 和 TA 聊天` 均不出现；`unlicensed` 锚点在客户端也不渲染。
 
 ## 5. 危机信号短路
 
@@ -113,7 +113,43 @@ npm --prefix web run test:e2e -- e2e/safety-stop.spec.ts
 
 **期望与实际：** `2 passed`。模拟三次相同提交后显示「我注意到，你围绕这件事分享了三次……」；止损页恰好两个按钮；「把这个问题问出来（回顾行动卡）」回显上一轮行动；「暂时放下」回到输入页并清空 `sessionStorage`。
 
-## 7. 结论
+## 7. 知乎锚点同步（zhihu-api-integration）
+
+### 7.1 脚本与扁平加载
+
+**命令：**
+
+```bash
+uv run pytest tests/test_fetch_zhihu_anchors.py tests/test_anchor_library.py -q
+```
+
+**期望与实际：** `47 passed`。覆盖：缺失 Secret 不发请求、Bearer 与 `X-Request-Timestamp`、关键词搜索与多 ID 聚合、搜索失败回退 `ZHIHU_QUESTION_ID`、401/403/429/SSL 兜底、原子写入、扁平格式映射、默认值、`pending` 永不匹配、内置/空仓库回退。
+
+### 7.2 前端锚点面板
+
+**命令：**
+
+```bash
+npm --prefix web run test:e2e -- e2e/anchor-drawer.spec.ts
+```
+
+**期望与实际：** `6 passed`。未开放咨询时显示 disabled「暂未开放咨询」与提示；开放咨询时显示「向 @作者 提问」，两个出口均通过 `window.open` 打开；无 AI 分身入口。
+
+### 7.3 全量回归
+
+```bash
+uv run pytest                          # 337 passed
+uv run ruff check src tests scripts    # All checks passed
+uv run mypy src/mirror_api             # no issues
+npm --prefix web run typecheck         # 通过
+npm --prefix web run build             # Compiled successfully
+npm --prefix web run test:e2e          # 36 passed
+openspec validate zhihu-api-integration --strict  # valid
+```
+
+真实知乎 API 拉取尚未执行：当前环境未配置 `ZHIHU_ACCESS_SECRET`。脚本行为由 mock 测试覆盖；配置凭证后可按 [`zhihu-api.md`](zhihu-api.md) 生成真实 `data/anchor_library.json`。
+
+## 8. 结论
 
 - 五项承诺中四项已由自动化测试覆盖并通过。
 - 第 1 项的手工检查依赖真实模型密钥，当前未执行；其过滤逻辑本身由单元测试覆盖。

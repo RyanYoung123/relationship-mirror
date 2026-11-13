@@ -60,6 +60,8 @@
 
 `zhihu_search(keyword, count=5)` 调用 `GET https://developer.zhihu.com/api/v1/content/zhihu_search`，Bearer 鉴权，查询参数 `Query=<keyword>` 与 `Count=5`。从 `Items[].Url` 中用 `re.search(r"question/(\d+)/answer", url)` 提取 ID，按首次出现去重，最多返回 3 个。
 
+这是“从用户困境动态发现真实参照”的机制：关键词来自用户当前的关系困境，搜索只用于发现候选问题；最终仍只拉取回答摘要，且不把搜索结果直接当作已授权内容。
+
 `--keyword` 模式下：
 
 - `--keyword` 与 `--question-id`、`--question-url` 互斥；后两者可并存并优先 ID。

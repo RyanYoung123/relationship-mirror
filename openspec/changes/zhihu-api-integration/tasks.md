@@ -33,10 +33,10 @@
 
 ## 6. 配置、文档与全量回归
 
-- [ ] 6.1 在 `.env.example` 增加 `ZHIHU_ACCESS_SECRET=`、可选的 `ZHIHU_QUESTION_URL` 与 `ZHIHU_QUESTION_ID`；把 `data/anchor_library.json` 加入 `.gitignore`（生成文件不提交）；新增 `docs/zhihu-api.md`，记录凭证配置、`--question-url` / `--question-id` / `--insecure` 用法、清洗规则、401/403/429 兜底与人工覆盖步骤；验证：文档中的命令可执行，`git status` 不出现真实生成文件。
-- [ ] 6.2 更新 `docs/anchors.md` 的人工覆盖流程：必须同时设置 `license_status: "licensed"` 与匹配的 `scene_tags`，否则不会展示或不会命中；验证：按文档修改夹具后，前端可展示咨询链接（由 5.2 覆盖）。
-- [ ] 6.3 全量回归：`uv run pytest`、`uv run ruff check src tests scripts`、`uv run mypy src/mirror_api`、`npm --prefix web run typecheck`、`npm --prefix web run build`、`npm --prefix web run test:e2e`、`openspec validate zhihu-api-integration --strict` 全部通过；验证：记录每条命令的实际输出。
-- [ ] 6.4 在 `docs/zhihu-api.md` 增加 `--keyword` 模式说明：搜索端点、`Query`/`Count=5`、`question/(\d+)/answer` 解析、去重与最多 3 个 ID、逐 ID 聚合规则，以及与 `--question-id` / `--question-url` 的互斥关系；验证：文档中的示例命令与实际脚本参数一致。
+- [x] 6.1 在 `.env.example` 增加 `ZHIHU_ACCESS_SECRET=`、可选的 `ZHIHU_QUESTION_URL` 与 `ZHIHU_QUESTION_ID`；把 `data/anchor_library.json` 加入 `.gitignore`（生成文件不提交）；新增 `docs/zhihu-api.md`，记录凭证配置、`--question-url` / `--question-id` / `--insecure` 用法、清洗规则、401/403/429 兜底与人工覆盖步骤；验证：文档中的命令可执行，`git status` 不出现真实生成文件。
+- [x] 6.2 更新 `docs/anchors.md` 的人工覆盖流程：必须同时设置 `license_status: "licensed"` 与匹配的 `scene_tags`，否则不会展示或不会命中；验证：按文档修改夹具后，前端可展示咨询链接（由 5.2 覆盖）。
+- [x] 6.3 全量回归：`uv run pytest`、`uv run ruff check src tests scripts`、`uv run mypy src/mirror_api`、`npm --prefix web run typecheck`、`npm --prefix web run build`、`npm --prefix web run test:e2e`、`openspec validate zhihu-api-integration --strict` 全部通过；验证：记录每条命令的实际输出。
+- [x] 6.4 在 `docs/zhihu-api.md` 增加 `--keyword` 模式说明：搜索端点、`Query`/`Count=5`、`question/(\d+)/answer` 解析、去重与最多 3 个 ID、逐 ID 聚合规则，以及与 `--question-id` / `--question-url` 的互斥关系；验证：文档中的示例命令与实际脚本参数一致。
 
 ## Workflow follow-up
 
