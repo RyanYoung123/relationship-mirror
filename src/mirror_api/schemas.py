@@ -50,6 +50,8 @@ class AnchorCard(_StrictModel):
     license_status: Literal["licensed", "unlicensed", "pending"]
     scene_tags: list[str] = Field(default_factory=list)
     consultation_open: bool
+    is_consult_open: bool = False
+    consult_url: str = ""
 
 
 class AnchorMatch(_StrictModel):

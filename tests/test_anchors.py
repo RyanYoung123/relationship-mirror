@@ -45,6 +45,8 @@ def entry(
     upvotes: int,
     license_status: str = "licensed",
     consultation_open: bool = True,
+    is_consult_open: bool = False,
+    consult_url: str = "",
 ) -> AnchorEntry:
     return AnchorEntry(
         id=anchor_id,
@@ -56,6 +58,8 @@ def entry(
         license_status=license_status,
         scene_tags=scene_tags,
         consultation_open=consultation_open,
+        is_consult_open=is_consult_open,
+        consult_url=consult_url,
         reviewed_at=date(2026, 11, 11),
     )
 
@@ -223,6 +227,8 @@ def test_to_card_maps_every_display_field():
         "license_status": "licensed",
         "scene_tags": ["冷暴力", "已读不回"],
         "consultation_open": False,
+        "is_consult_open": False,
+        "consult_url": "",
     }
 
 
@@ -269,9 +275,14 @@ def test_unknown_scene_tag_is_rejected():
         entry("anchor-typo", scene_tags=("冷暴力", "读心术"), upvotes=1)
 
 
-def test_empty_scene_tags_are_rejected():
-    with pytest.raises(ValidationError):
-        entry("anchor-empty", scene_tags=(), upvotes=1)
+def test_empty_scene_tags_are_rejected_for_legacy_dataset(tmp_path):
+    path = tmp_path / "anchors.json"
+    path.write_text(
+        json.dumps([raw_entry(scene_tags=[])], ensure_ascii=False),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="缺少场景标签"):
+        AnchorRepository.from_file(path)
 
 
 def test_duplicate_ids_are_rejected_with_the_colliding_id(tmp_path):

@@ -33,7 +33,7 @@
 
 ### Requirement: 离线同步锚点数据的加载与回退
 
-系统 SHALL 支持读取 `data/anchor_library.json` 的扁平同步记录，并转换为锚点卡片：`content` → `excerpt`、`author_name` → `author`、`post_url` → `source_url`、`is_consult_open` → `consultation_open`，同时保留 `consult_url`。缺少 `license_status` 时 SHALL 默认 `pending`，缺少 `scene_tags` 时 SHALL 默认空数组。文件缺失或损坏时 SHALL 回退到内置 `src/mirror_api/data/anchors.json`；回退也不可用时 SHALL 使用空锚点库，页面 MUST NOT 崩溃。
+系统 SHALL 支持读取 `data/anchor_library.json` 的扁平同步记录，并转换为锚点卡片：`content` → `excerpt`、`author_name` → `author`、`post_url` → `source_url`、`is_consult_open` → `consultation_open`，同时保留 `is_consult_open` 与 `consult_url`。缺少 `license_status` 时 SHALL 默认 `pending`，缺少 `scene_tags` 时 SHALL 默认空数组。文件缺失或损坏时 SHALL 回退到内置 `src/mirror_api/data/anchors.json`；回退也不可用时 SHALL 使用空锚点库，页面 MUST NOT 崩溃。
 
 #### Scenario: 成功加载扁平同步数据
 

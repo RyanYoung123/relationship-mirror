@@ -11,7 +11,7 @@ import json
 from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
@@ -46,14 +46,13 @@ class AnchorEntry(BaseModel):
     license_status: LicenseStatus
     scene_tags: tuple[str, ...]
     consultation_open: bool
+    is_consult_open: bool = False
+    consult_url: str = ""
     reviewed_at: date
 
     @field_validator("scene_tags")
     @classmethod
     def _validate_scene_tags(cls, tags: tuple[str, ...]) -> tuple[str, ...]:
-        if not tags:
-            raise ValueError("锚点场景标签不能为空。")
-
         unknown = [tag for tag in tags if tag not in SCENE_TAGS]
         if unknown:
             raise ValueError(
@@ -64,8 +63,111 @@ class AnchorEntry(BaseModel):
         return tags
 
 
+class FlatAnchorEntry(BaseModel):
+    """One flat record produced by the Zhihu sync script."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    author_name: str = Field(min_length=1)
+    post_url: str = Field(min_length=1)
+    content: str = Field(min_length=1)
+    is_consult_open: bool = False
+    consult_url: str = ""
+    license_status: LicenseStatus = "pending"
+    scene_tags: tuple[str, ...] = ()
+    published_at: date | None = None
+    upvotes: int = Field(default=0, ge=0)
+    reviewed_at: date | None = None
+
+    @field_validator("scene_tags")
+    @classmethod
+    def _validate_scene_tags(cls, tags: tuple[str, ...]) -> tuple[str, ...]:
+        unknown = [tag for tag in tags if tag not in SCENE_TAGS]
+        if unknown:
+            raise ValueError(
+                f"未知场景标签：{'、'.join(unknown)}；"
+                f"允许值：{'、'.join(SCENE_TAGS)}。"
+            )
+
+        return tags
+
+    @field_validator("published_at", "reviewed_at", mode="before")
+    @classmethod
+    def _blank_date_to_none(cls, value: Any) -> Any:
+        if value is None or value == "":
+            return None
+        return value
+
+    def to_entry(self, index: int) -> AnchorEntry:
+        today = date.today()
+        return AnchorEntry(
+            id=f"zhihu-{index + 1}",
+            excerpt=self.content,
+            author=self.author_name,
+            source_url=self.post_url,
+            published_at=self.published_at or today,
+            upvotes=self.upvotes,
+            license_status=self.license_status,
+            scene_tags=self.scene_tags,
+            consultation_open=self.is_consult_open,
+            is_consult_open=self.is_consult_open,
+            consult_url=self.consult_url,
+            reviewed_at=self.reviewed_at or today,
+        )
+
+
 class LicenseBoundaryError(ValueError):
     """Raised when an entry without a license is about to be rendered."""
+
+
+def _is_flat_item(item: Any) -> bool:
+    if not isinstance(item, dict):
+        return False
+    return (
+        ("author_name" in item or "post_url" in item or "content" in item)
+        and "excerpt" not in item
+    )
+
+
+def _parse_legacy(raw: list[Any], data_path: Path) -> list[AnchorEntry]:
+    entries: list[AnchorEntry] = []
+    for index, item in enumerate(raw):
+        try:
+            entry = AnchorEntry.model_validate(item)
+        except ValidationError as exc:
+            raise ValueError(
+                f"锚点数据文件 {data_path} 第 {index + 1} 条记录无效：{exc}"
+            ) from exc
+        if not entry.scene_tags:
+            raise ValueError(
+                f"锚点数据文件 {data_path} 第 {index + 1} 条记录缺少场景标签。"
+            )
+        entries.append(entry)
+    return entries
+
+
+def _parse_flat(raw: list[Any], data_path: Path) -> list[AnchorEntry]:
+    entries: list[AnchorEntry] = []
+    for index, item in enumerate(raw):
+        try:
+            flat = FlatAnchorEntry.model_validate(item)
+        except ValidationError as exc:
+            raise ValueError(
+                f"锚点数据文件 {data_path} 第 {index + 1} 条扁平记录无效：{exc}"
+            ) from exc
+        entries.append(flat.to_entry(index))
+    return entries
+
+
+def _reject_duplicate_ids(entries: Sequence[AnchorEntry], data_path: Path) -> None:
+    first_seen: dict[str, int] = {}
+    for index, entry in enumerate(entries):
+        if entry.id in first_seen:
+            raise ValueError(
+                f"锚点数据文件 {data_path} 第 {index + 1} 条记录与第 "
+                f"{first_seen[entry.id] + 1} 条重复 id：{entry.id}"
+            )
+        first_seen[entry.id] = index
 
 
 class AnchorRepository:
@@ -86,24 +188,12 @@ class AnchorRepository:
         if not isinstance(raw, list):
             raise TypeError(f"锚点数据文件必须是 JSON 数组：{data_path}")
 
-        entries: list[AnchorEntry] = []
-        for index, item in enumerate(raw):
-            try:
-                entries.append(AnchorEntry.model_validate(item))
-            except ValidationError as exc:
-                raise ValueError(
-                    f"锚点数据文件 {data_path} 第 {index + 1} 条记录无效：{exc}"
-                ) from exc
+        if raw and _is_flat_item(raw[0]):
+            entries = _parse_flat(raw, data_path)
+        else:
+            entries = _parse_legacy(raw, data_path)
 
-        first_seen: dict[str, int] = {}
-        for index, entry in enumerate(entries):
-            if entry.id in first_seen:
-                raise ValueError(
-                    f"锚点数据文件 {data_path} 第 {index + 1} 条记录与第 "
-                    f"{first_seen[entry.id] + 1} 条重复 id：{entry.id}"
-                )
-            first_seen[entry.id] = index
-
+        _reject_duplicate_ids(entries, data_path)
         return cls(entries)
 
     @classmethod
@@ -152,7 +242,9 @@ def to_card(entry: AnchorEntry) -> AnchorCard:
         upvotes=entry.upvotes,
         license_status=entry.license_status,
         scene_tags=list(entry.scene_tags),
-        consultation_open=entry.consultation_open,
+        consultation_open=entry.consultation_open or entry.is_consult_open,
+        is_consult_open=entry.is_consult_open or entry.consultation_open,
+        consult_url=entry.consult_url,
     )
 
 

@@ -93,7 +93,7 @@
 | `content` | `excerpt` | 必填 |
 | `author_name` | `author` | 必填 |
 | `post_url` | `source_url` | 必填 |
-| `is_consult_open` | `consultation_open` | `false` |
+| `is_consult_open` | `consultation_open` + `is_consult_open` | `false`（两个字段保持同步） |
 | `consult_url` | `consult_url` | `""` |
 | 缺失 | `id` | `zhihu-{序号}` |
 | 缺失 | `published_at` | 同步当天 |
