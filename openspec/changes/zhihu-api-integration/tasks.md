@@ -18,7 +18,7 @@
 
 - [x] 3.1 处理 401/403：打印「API Key 无效或额度耗尽」，退出码 0，且不覆盖/清空已有 `data/anchor_library.json`；验证：`uv run pytest tests/test_fetch_zhihu_anchors.py -q -k "invalid_key or no_overwrite"` 通过。
 - [x] 3.2 处理 429、网络异常/超时、SSL 校验失败与 0 条结果：429 打印额度警告，SSL 提示可用 `--insecure`，其余打印通用警告；全部保留旧文件、退出码 0（SSL 返回非零）；验证：`uv run pytest tests/test_fetch_zhihu_anchors.py -q -k "rate_limit or network or ssl or empty_result"` 通过。
-- [ ] 3.3 搜索模式异常兜底：搜索接口 401/403 打印「API Key 无效或额度耗尽」，429 打印额度警告，网络异常或空结果打印通用警告；不覆盖/清空已有文件；验证：`uv run pytest tests/test_fetch_zhihu_anchors.py -q -k "search_error or search_empty"` 通过。
+- [x] 3.3 搜索模式异常兜底：搜索接口 401/403 打印「API Key 无效或额度耗尽」，429 打印额度警告，网络异常或空结果打印通用警告；若 `ZHIHU_QUESTION_ID` 已配置，自动回退直接拉取该 ID，未配置或回退失败时保留旧文件；验证：`uv run pytest tests/test_fetch_zhihu_anchors.py -q -k "search or fallback"` 通过。
 
 ## 4. 后端扁平加载与回退
 

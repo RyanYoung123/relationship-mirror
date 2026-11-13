@@ -120,7 +120,7 @@
 
 ### Requirement: 搜索模式与问题模式的协同
 
-脚本 SHALL 支持 `--question-id`、`--question-url` 与 `--keyword` 三种输入，至少提供其一。`--keyword` 与 `--question-id` / `--question-url` 互斥；`--question-id` 与 `--question-url` 可同时提供，此时优先使用 `QuestionId`。`--keyword` 模式先发现最多 3 个 Question ID，再按顺序调用 `question_answers?QuestionUrl=https://www.zhihu.com/question/<id>`，聚合去重后的前 3 条回答；单个 ID 失败时继续下一个。
+脚本 SHALL 支持 `--question-id`、`--question-url` 与 `--keyword` 三种输入，至少提供其一。`--keyword` 与 `--question-id` / `--question-url` 互斥；`--question-id` 与 `--question-url` 可同时提供，此时优先使用 `QuestionId`。`--keyword` 模式先发现最多 3 个 Question ID，再按顺序调用 `question_answers?QuestionUrl=https://www.zhihu.com/question/<id>`，聚合去重后的前 3 条回答；单个 ID 失败时继续下一个。搜索返回空、URL 解析失败或 429/403 时，若 `ZHIHU_QUESTION_ID` 已配置，脚本 SHALL 打印警告并回退直接拉取该 ID；未配置时保留旧文件。
 
 #### Scenario: 关键词模式端到端
 
@@ -143,4 +143,19 @@
 - **GIVEN** 用户同时传入 `--keyword` 与 `--question-id`，或三者都未提供
 - **WHEN** 脚本解析参数
 - **THEN** 脚本 SHALL 报错并终止，且不发起任何网络请求
+
+#### Scenario: 搜索失败时的 ID 回退
+
+- **GIVEN** 搜索返回空、所有 URL 都无法解析，或搜索接口返回 429/403，且 `ZHIHU_QUESTION_ID` 已配置
+- **WHEN** 关键词模式检测到搜索失败
+- **THEN** 脚本 SHALL 打印回退警告
+- **AND** SHALL 使用 `ZHIHU_QUESTION_ID` 直接调用 `question_answers`
+- **AND** 成功时 SHALL 写入 `data/anchor_library.json` 并打印「生成成功」
+
+#### Scenario: 搜索失败且没有回退 ID
+
+- **GIVEN** 搜索失败，且 `ZHIHU_QUESTION_ID` 未配置
+- **WHEN** 脚本尝试回退
+- **THEN** 脚本 SHALL 打印警告
+- **AND** MUST NOT 覆盖或清空已有的 `data/anchor_library.json`
 

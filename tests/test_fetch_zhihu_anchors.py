@@ -13,6 +13,7 @@ from scripts.fetch_zhihu_anchors import (
     MISSING_SECRET_MESSAGE,
     MISSING_TARGET_MESSAGE,
     RATE_LIMIT_MESSAGE,
+    SEARCH_FALLBACK_MESSAGE,
     SEARCH_URL,
     SSL_ERROR_MESSAGE,
     build_records,
@@ -502,6 +503,7 @@ def test_keyword_mode_empty_search_keeps_existing_file(
 ):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("ZHIHU_ACCESS_SECRET", "secret")
+    monkeypatch.delenv("ZHIHU_QUESTION_ID", raising=False)
     output = tmp_path / "anchor_library.json"
     output.write_text('[{"keep": true}]', encoding="utf-8")
 
@@ -520,6 +522,7 @@ def test_keyword_search_auth_error_keeps_existing_file(
 ):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("ZHIHU_ACCESS_SECRET", "secret")
+    monkeypatch.delenv("ZHIHU_QUESTION_ID", raising=False)
     output = tmp_path / "anchor_library.json"
     output.write_text('[{"keep": true}]', encoding="utf-8")
 
@@ -594,3 +597,116 @@ def test_keyword_and_question_id_are_mutually_exclusive(
 
     assert excinfo.value.code == 2
     assert called is False
+
+
+def test_keyword_empty_search_falls_back_to_question_id(
+    tmp_path, monkeypatch, capsys
+):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("ZHIHU_ACCESS_SECRET", "secret")
+    monkeypatch.setenv("ZHIHU_QUESTION_ID", "999")
+    output = tmp_path / "out.json"
+    calls: list[tuple[str, dict[str, object]]] = []
+
+    def fake_get(url, **kwargs):
+        calls.append((url, kwargs))
+        if url == SEARCH_URL:
+            return FakeResponse(200, {"Items": []})
+        return FakeResponse(
+            200,
+            {
+                "Items": [
+                    answer_item("https://www.zhihu.com/answer/f1"),
+                    answer_item("https://www.zhihu.com/answer/f2"),
+                    answer_item("https://www.zhihu.com/answer/f3"),
+                ]
+            },
+        )
+
+    result = main(
+        ["--keyword", "冷暴力", "--output", str(output)],
+        http_get=fake_get,
+    )
+
+    assert result == 0
+    assert SEARCH_FALLBACK_MESSAGE in capsys.readouterr().err
+    assert len(json.loads(output.read_text(encoding="utf-8"))) == 3
+    answer_calls = [call for call in calls if call[0] == API_URL]
+    assert answer_calls[0][1]["params"] == {"Limit": 5, "QuestionId": "999"}
+
+
+@pytest.mark.parametrize("status", [403, 429])
+def test_keyword_search_status_falls_back_to_question_id(
+    tmp_path, monkeypatch, capsys, status
+):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("ZHIHU_ACCESS_SECRET", "secret")
+    monkeypatch.setenv("ZHIHU_QUESTION_ID", "999")
+    output = tmp_path / "out.json"
+
+    def fake_get(url, **kwargs):
+        if url == SEARCH_URL:
+            return FakeResponse(status, {})
+        return FakeResponse(
+            200, {"Items": [answer_item("https://www.zhihu.com/answer/f1")]}
+        )
+
+    result = main(
+        ["--keyword", "冷暴力", "--output", str(output)],
+        http_get=fake_get,
+    )
+
+    captured = capsys.readouterr()
+    assert result == 0
+    assert SEARCH_FALLBACK_MESSAGE in captured.err
+    assert len(json.loads(output.read_text(encoding="utf-8"))) == 1
+
+
+def test_keyword_parse_failure_falls_back_to_question_id(
+    tmp_path, monkeypatch, capsys
+):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("ZHIHU_ACCESS_SECRET", "secret")
+    monkeypatch.setenv("ZHIHU_QUESTION_ID", "999")
+    output = tmp_path / "out.json"
+
+    def fake_get(url, **kwargs):
+        if url == SEARCH_URL:
+            return FakeResponse(
+                200, {"Items": [{"Url": "https://www.zhihu.com/not-a-question"}]}
+            )
+        return FakeResponse(
+            200, {"Items": [answer_item("https://www.zhihu.com/answer/f1")]}
+        )
+
+    result = main(
+        ["--keyword", "冷暴力", "--output", str(output)],
+        http_get=fake_get,
+    )
+
+    assert result == 0
+    assert SEARCH_FALLBACK_MESSAGE in capsys.readouterr().err
+    assert len(json.loads(output.read_text(encoding="utf-8"))) == 1
+
+
+def test_keyword_fallback_failure_keeps_existing_file(
+    tmp_path, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("ZHIHU_ACCESS_SECRET", "secret")
+    monkeypatch.setenv("ZHIHU_QUESTION_ID", "999")
+    output = tmp_path / "anchor_library.json"
+    output.write_text('[{"keep": true}]', encoding="utf-8")
+
+    def fake_get(url, **kwargs):
+        if url == SEARCH_URL:
+            return FakeResponse(429, {})
+        return FakeResponse(500, {})
+
+    result = main(
+        ["--keyword", "冷暴力", "--output", str(output)],
+        http_get=fake_get,
+    )
+
+    assert result == 0
+    assert output.read_text(encoding="utf-8") == '[{"keep": true}]'

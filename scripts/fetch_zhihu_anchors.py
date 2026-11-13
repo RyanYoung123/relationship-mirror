@@ -40,6 +40,12 @@ SSL_ERROR_MESSAGE = (
     "[错误] SSL 证书校验失败；本地测试可加 --insecure 关闭校验。"
 )
 FALLBACK_MESSAGE = "[警告] 无法获取知乎数据，将使用本地已有的数据文件。"
+SEARCH_FALLBACK_MESSAGE = (
+    "[警告] 搜索失败，回退到 ZHIHU_QUESTION_ID 直接拉取。"
+)
+SEARCH_NO_FALLBACK_MESSAGE = (
+    "[警告] 搜索失败且未配置 ZHIHU_QUESTION_ID，将使用本地已有的数据文件。"
+)
 
 QUESTION_ID_PATTERN = re.compile(r"question/(\d+)/answer")
 
@@ -243,11 +249,34 @@ def fetch(
     return _write_records(output, build_records(payload))
 
 
+def _fallback_to_question_id(
+    *,
+    fallback_question_id: str | None,
+    secret: str,
+    output: Path,
+    verify: bool,
+    http_get: HttpGet,
+) -> int:
+    if not fallback_question_id:
+        print(SEARCH_NO_FALLBACK_MESSAGE, file=sys.stderr)
+        return 0
+    print(SEARCH_FALLBACK_MESSAGE, file=sys.stderr)
+    return fetch(
+        secret=secret,
+        question_url=None,
+        question_id=fallback_question_id,
+        output=output,
+        verify=verify,
+        http_get=http_get,
+    )
+
+
 def fetch_by_keyword(
     *,
     keyword: str,
     secret: str,
     output: Path,
+    fallback_question_id: str | None = None,
     verify: bool = True,
     http_get: HttpGet = requests.get,
 ) -> int:
@@ -257,17 +286,40 @@ def fetch_by_keyword(
         )
     except requests.exceptions.SSLError:
         print(SSL_ERROR_MESSAGE, file=sys.stderr)
-        return 1
+        return _fallback_to_question_id(
+            fallback_question_id=fallback_question_id,
+            secret=secret,
+            output=output,
+            verify=verify,
+            http_get=http_get,
+        )
     except requests.RequestException:
         print(FALLBACK_MESSAGE, file=sys.stderr)
-        return 0
+        return _fallback_to_question_id(
+            fallback_question_id=fallback_question_id,
+            secret=secret,
+            output=output,
+            verify=verify,
+            http_get=http_get,
+        )
 
-    failure = _report_status(status)
-    if failure is not None:
-        return failure
+    if status >= 400:
+        _report_status(status)
+        return _fallback_to_question_id(
+            fallback_question_id=fallback_question_id,
+            secret=secret,
+            output=output,
+            verify=verify,
+            http_get=http_get,
+        )
     if not question_ids:
-        print(FALLBACK_MESSAGE, file=sys.stderr)
-        return 0
+        return _fallback_to_question_id(
+            fallback_question_id=fallback_question_id,
+            secret=secret,
+            output=output,
+            verify=verify,
+            http_get=http_get,
+        )
 
     records: list[dict[str, Any]] = []
     seen_urls: set[str] = set()
@@ -348,6 +400,7 @@ def main(
             keyword=args.keyword,
             secret=secret,
             output=args.output,
+            fallback_question_id=read_setting("ZHIHU_QUESTION_ID"),
             verify=not args.insecure,
             http_get=http_get,
         )

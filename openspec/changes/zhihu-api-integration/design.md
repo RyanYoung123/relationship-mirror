@@ -62,11 +62,12 @@
 
 `--keyword` 模式下：
 
-- 与 `--question-id`、`--question-url` 互斥，必须且只能提供一种模式。
+- `--keyword` 与 `--question-id`、`--question-url` 互斥；后两者可并存并优先 ID。
 - 对每个发现的 ID 调用 `question_answers`，参数为 `QuestionUrl=https://www.zhihu.com/question/<id>` 与 `Limit=5`。
 - 合并回答并按 `post_url` 去重，只保留前 3 条。
-- 单个 ID 拉取失败时继续下一个 ID；全部失败或搜索为空时保留旧文件并打印兜底警告。
+- 单个 ID 拉取失败时继续下一个；全部失败保留旧文件并打印兜底警告。
 - 搜索本身返回 401/403 时复用「API Key 无效或额度耗尽」，429 复用额度警告。
+- 搜索失败（空结果、URL 解析失败、401/403/429、网络异常）且 `ZHIHU_QUESTION_ID` 已配置时，打印回退警告并调用 `fetch` 直接拉取该 ID；未配置时保留旧文件。整个回退过程仍不覆盖旧文件，只有成功拿到回答才原子写入。
 
 ### 4. 原子写入与失败保护
 
