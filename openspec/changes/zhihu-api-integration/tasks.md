@@ -5,8 +5,8 @@
 - [x] 1.1 新增 `requests` 运行时依赖（`uv add requests`），新建 `scripts/fetch_zhihu_anchors.py`：启动时读取 `ZHIHU_ACCESS_SECRET`（环境变量优先，回退 `.env`），为空则向 stderr 输出「[错误] 缺失 ZHIHU_ACCESS_SECRET 环境变量，无法请求知乎 API。」并以非零状态退出；验证：`uv run pytest tests/test_fetch_zhihu_anchors.py::test_missing_secret_exits_without_network -q` 通过（用 monkeypatch 保证未调用 `requests.get`）。
 - [x] 1.2 实现 Bearer 请求：Header 为 `Authorization: Bearer <Secret>`，目标为 `https://developer.zhihu.com/api/v1/content/question_answers`，查询参数固定含 `Limit=5`，并附加 `QuestionId`（优先）或 `QuestionUrl`；目标来自 CLI 或 `ZHIHU_QUESTION_ID` / `ZHIHU_QUESTION_URL`，全部缺失时报错且不发请求；验证：`uv run pytest tests/test_fetch_zhihu_anchors.py -q -k "bearer or question_id or question_url"` 通过。
 - [x] 1.3 增加 `scripts/fetch_zhihu_anchors.py --help` 与模块级 `main()`，保证脚本可独立运行且不导入 FastAPI；验证：`uv run python scripts/fetch_zhihu_anchors.py --help` 退出码为 0，且不发起网络请求。
-- [ ] 1.4 实现 `zhihu_search(keyword, count=5)`：Bearer `GET https://developer.zhihu.com/api/v1/content/zhihu_search?Query=<keyword>&Count=5`，从 `Items[].Url` 用正则 `question/(\d+)/answer` 提取 Question ID，去重保持首次出现顺序，最多返回 3 个；验证：`uv run pytest tests/test_fetch_zhihu_anchors.py -q -k "search"` 通过。
-- [ ] 1.5 实现 `--keyword` 模式并与 `--question-id` / `--question-url` 互斥；关键词模式对每个发现的 ID 调用 `question_answers?QuestionUrl=https://www.zhihu.com/question/<id>`（`Limit=5`），按 `post_url` 去重并聚合前 3 条回答，单个 ID 失败继续下一个；验证：`uv run pytest tests/test_fetch_zhihu_anchors.py -q -k "keyword"` 通过。
+- [x] 1.4 实现 `zhihu_search(keyword, count=5)`：Bearer `GET https://developer.zhihu.com/api/v1/content/zhihu_search?Query=<keyword>&Count=5`，Header 含 `X-Request-Timestamp`，从 `Items[].Url` 用正则 `question/(\d+)/answer` 提取 Question ID，去重保持首次出现顺序，最多返回 3 个；验证：`uv run pytest tests/test_fetch_zhihu_anchors.py -q -k "search"` 通过。
+- [x] 1.5 实现 `--keyword` 模式：与 `--question-id` / `--question-url` 互斥（后两者可并存并优先 ID）；关键词模式对每个发现的 ID 调用 `question_answers?QuestionUrl=https://www.zhihu.com/question/<id>`（`Limit=5`），按 `post_url` 去重并聚合前 3 条回答，单个 ID 失败继续下一个；验证：`uv run pytest tests/test_fetch_zhihu_anchors.py -q -k "keyword"` 通过。
 
 ## 2. 解析、清洗与原子写入
 

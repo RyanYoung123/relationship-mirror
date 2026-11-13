@@ -38,8 +38,8 @@
 
 1. 读取 `ZHIHU_ACCESS_SECRET`（优先真实环境变量，缺失时回退读取仓库根目录 `.env`）。
 2. 为空 → 向 stderr 输出 `[错误] 缺失 ZHIHU_ACCESS_SECRET 环境变量，无法请求知乎 API。`，`sys.exit(2)`，**不创建 HTTP 会话**。
-3. 解析目标：`--question-id` / `--question-url` / `--keyword` 三者互斥，必须提供其一；`--question-id` / `--question-url` 仍可从 `ZHIHU_QUESTION_ID` / `ZHIHU_QUESTION_URL` 回退。全部缺失或同时提供多个则输出明确错误并以非零状态退出，不发起请求。
-4. 使用 `requests.get`，请求头 `Authorization: Bearer <secret>`，查询参数固定包含 `Limit=5`，并按目标附加 `QuestionId=<id>` 或 `QuestionUrl=<url>`（由 `requests` 负责 URL 编码）。`--insecure` 仅用于本地测试，传入 `verify=False`；默认 `verify=True`。
+3. 解析目标：至少提供 `--question-id` / `--question-url` / `--keyword` 之一；`--keyword` 与另外两者互斥，`--question-id` 与 `--question-url` 可并存并优先 ID。全部缺失或 `--keyword` 与其他模式混用时输出明确错误并以非零状态退出，不发起请求。
+4. 使用 `requests.get`，请求头包含 `Authorization: Bearer <secret>` 与 `X-Request-Timestamp: <秒级 UNIX 时间戳>`，查询参数固定包含 `Limit=5`，并按目标附加 `QuestionId=<id>` 或 `QuestionUrl=<url>`（由 `requests` 负责 URL 编码）。`--insecure` 仅用于本地测试，传入 `verify=False`；默认 `verify=True`。
 
 固定 URL 为 `https://developer.zhihu.com/api/v1/content/question_answers`；不提供环境变量覆盖，避免误连非官方端点。
 

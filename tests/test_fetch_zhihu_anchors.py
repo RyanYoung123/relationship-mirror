@@ -13,10 +13,13 @@ from scripts.fetch_zhihu_anchors import (
     MISSING_SECRET_MESSAGE,
     MISSING_TARGET_MESSAGE,
     RATE_LIMIT_MESSAGE,
+    SEARCH_URL,
     SSL_ERROR_MESSAGE,
     build_records,
     main,
+    parse_question_ids,
     strip_html,
+    zhihu_search,
 )
 
 QUESTION_URL = "https://www.zhihu.com/question/123456/answer/789"
@@ -114,7 +117,8 @@ def test_secret_can_come_from_dotenv(tmp_path, monkeypatch):
     )
 
     assert result == 0
-    assert captured["headers"] == {"Authorization": "Bearer from-dotenv"}
+    assert captured["headers"]["Authorization"] == "Bearer from-dotenv"
+    assert captured["headers"]["X-Request-Timestamp"].isdigit()
 
 
 def test_request_uses_bearer_header_question_url_and_limit(
@@ -142,7 +146,8 @@ def test_request_uses_bearer_header_question_url_and_limit(
     assert result == 0
     assert captured["url"] == API_URL
     assert captured["params"] == {"Limit": 5, "QuestionUrl": QUESTION_URL}
-    assert captured["headers"] == {"Authorization": "Bearer secret"}
+    assert captured["headers"]["Authorization"] == "Bearer secret"
+    assert captured["headers"]["X-Request-Timestamp"].isdigit()
     assert captured["verify"] is True
 
 
@@ -345,3 +350,247 @@ def test_empty_items_do_not_overwrite(tmp_path, monkeypatch, capsys):
     assert result == 0
     assert "将使用本地已有的数据文件" in capsys.readouterr().err
     assert output.read_text(encoding="utf-8") == '[{"keep": true}]'
+
+
+def answer_item(url: str, author: str = "作者") -> dict[str, str]:
+    return {"Author": {"Name": author}, "Url": url, "Content": "<p>正文</p>"}
+
+
+def test_parse_question_ids_dedupes_and_limits_to_three():
+    payload = {
+        "Items": [
+            {"Url": "https://www.zhihu.com/question/111/answer/1"},
+            {"Url": "https://www.zhihu.com/question/111/answer/2"},
+            {"Url": "https://www.zhihu.com/question/222/answer/1"},
+            {"Url": "https://www.zhihu.com/question/333/answer/1"},
+            {"Url": "https://www.zhihu.com/question/444/answer/1"},
+            {"Url": "https://www.zhihu.com/question/not-a-number/answer/1"},
+        ]
+    }
+
+    assert parse_question_ids(payload) == ["111", "222", "333"]
+    assert parse_question_ids({"Items": []}) == []
+    assert parse_question_ids({}) == []
+
+
+def test_zhihu_search_uses_query_count_bearer_and_timestamp():
+    captured: dict[str, object] = {}
+
+    def fake_get(url, **kwargs):
+        captured["url"] = url
+        captured.update(kwargs)
+        return FakeResponse(
+            200,
+            {
+                "Items": [
+                    {"Url": "https://www.zhihu.com/question/123/answer/1"}
+                ]
+            },
+        )
+
+    status, question_ids = zhihu_search(
+        "冷暴力", secret="secret", http_get=fake_get
+    )
+
+    assert status == 200
+    assert question_ids == ["123"]
+    assert captured["url"] == SEARCH_URL
+    assert captured["params"] == {"Query": "冷暴力", "Count": 5}
+    assert captured["headers"]["Authorization"] == "Bearer secret"
+    assert captured["headers"]["X-Request-Timestamp"].isdigit()
+
+
+def test_keyword_mode_end_to_end(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("ZHIHU_ACCESS_SECRET", "secret")
+    output = tmp_path / "data" / "anchor_library.json"
+    calls: list[tuple[str, dict[str, object]]] = []
+
+    def fake_get(url, **kwargs):
+        calls.append((url, kwargs))
+        if url == SEARCH_URL:
+            return FakeResponse(
+                200,
+                {
+                    "Items": [
+                        {
+                            "Url": "https://www.zhihu.com/question/123456789/answer/1"
+                        }
+                    ]
+                },
+            )
+        return FakeResponse(
+            200,
+            {
+                "Items": [
+                    answer_item("https://www.zhihu.com/answer/1"),
+                    answer_item("https://www.zhihu.com/answer/2"),
+                    answer_item("https://www.zhihu.com/answer/3"),
+                ]
+            },
+        )
+
+    result = main(
+        ["--keyword", "冷暴力", "--output", str(output)],
+        http_get=fake_get,
+    )
+
+    assert result == 0
+    assert "生成成功" in capsys.readouterr().out
+    records = json.loads(output.read_text(encoding="utf-8"))
+    assert len(records) == 3
+
+    answer_calls = [call for call in calls if call[0] == API_URL]
+    assert answer_calls
+    assert answer_calls[0][1]["params"] == {
+        "Limit": 5,
+        "QuestionUrl": "https://www.zhihu.com/question/123456789",
+    }
+
+
+def test_keyword_mode_aggregates_multiple_ids_with_dedupe(
+    tmp_path, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("ZHIHU_ACCESS_SECRET", "secret")
+    output = tmp_path / "out.json"
+
+    def fake_get(url, **kwargs):
+        if url == SEARCH_URL:
+            return FakeResponse(
+                200,
+                {
+                    "Items": [
+                        {
+                            "Url": "https://www.zhihu.com/question/111/answer/1"
+                        },
+                        {
+                            "Url": "https://www.zhihu.com/question/222/answer/1"
+                        },
+                    ]
+                },
+            )
+        question_url = kwargs["params"]["QuestionUrl"]
+        if question_url.endswith("/111"):
+            items = [
+                answer_item("https://www.zhihu.com/answer/u1"),
+                answer_item("https://www.zhihu.com/answer/u2"),
+            ]
+        else:
+            items = [
+                answer_item("https://www.zhihu.com/answer/u2"),
+                answer_item("https://www.zhihu.com/answer/u3"),
+            ]
+        return FakeResponse(200, {"Items": items})
+
+    result = main(
+        ["--keyword", "冷暴力", "--output", str(output)],
+        http_get=fake_get,
+    )
+
+    assert result == 0
+    records = json.loads(output.read_text(encoding="utf-8"))
+    assert [record["post_url"] for record in records] == [
+        "https://www.zhihu.com/answer/u1",
+        "https://www.zhihu.com/answer/u2",
+        "https://www.zhihu.com/answer/u3",
+    ]
+
+
+def test_keyword_mode_empty_search_keeps_existing_file(
+    tmp_path, monkeypatch, capsys
+):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("ZHIHU_ACCESS_SECRET", "secret")
+    output = tmp_path / "anchor_library.json"
+    output.write_text('[{"keep": true}]', encoding="utf-8")
+
+    result = main(
+        ["--keyword", "冷暴力", "--output", str(output)],
+        http_get=lambda *args, **kwargs: FakeResponse(200, {"Items": []}),
+    )
+
+    assert result == 0
+    assert "将使用本地已有的数据文件" in capsys.readouterr().err
+    assert output.read_text(encoding="utf-8") == '[{"keep": true}]'
+
+
+def test_keyword_search_auth_error_keeps_existing_file(
+    tmp_path, monkeypatch, capsys
+):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("ZHIHU_ACCESS_SECRET", "secret")
+    output = tmp_path / "anchor_library.json"
+    output.write_text('[{"keep": true}]', encoding="utf-8")
+
+    result = main(
+        ["--keyword", "冷暴力", "--output", str(output)],
+        http_get=lambda *args, **kwargs: FakeResponse(401, {}),
+    )
+
+    assert result == 0
+    assert AUTH_ERROR_MESSAGE in capsys.readouterr().err
+    assert output.read_text(encoding="utf-8") == '[{"keep": true}]'
+
+
+def test_keyword_mode_continues_after_one_id_failure(
+    tmp_path, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("ZHIHU_ACCESS_SECRET", "secret")
+    output = tmp_path / "out.json"
+
+    def fake_get(url, **kwargs):
+        if url == SEARCH_URL:
+            return FakeResponse(
+                200,
+                {
+                    "Items": [
+                        {
+                            "Url": "https://www.zhihu.com/question/111/answer/1"
+                        },
+                        {
+                            "Url": "https://www.zhihu.com/question/222/answer/1"
+                        },
+                    ]
+                },
+            )
+        question_url = kwargs["params"]["QuestionUrl"]
+        if question_url.endswith("/111"):
+            return FakeResponse(500, {})
+        return FakeResponse(
+            200, {"Items": [answer_item("https://www.zhihu.com/answer/ok")]}
+        )
+
+    result = main(
+        ["--keyword", "冷暴力", "--output", str(output)],
+        http_get=fake_get,
+    )
+
+    assert result == 0
+    records = json.loads(output.read_text(encoding="utf-8"))
+    assert [record["post_url"] for record in records] == [
+        "https://www.zhihu.com/answer/ok"
+    ]
+
+
+def test_keyword_and_question_id_are_mutually_exclusive(
+    tmp_path, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("ZHIHU_ACCESS_SECRET", "secret")
+    called = False
+
+    def forbidden_get(*args, **kwargs):
+        nonlocal called
+        called = True
+        raise AssertionError("must not call requests.get")
+
+    with pytest.raises(SystemExit) as excinfo:
+        main(
+            ["--keyword", "冷暴力", "--question-id", "123"],
+            http_get=forbidden_get,
+        )
+
+    assert excinfo.value.code == 2
+    assert called is False

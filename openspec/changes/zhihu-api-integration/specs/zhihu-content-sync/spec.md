@@ -23,6 +23,7 @@
 - **GIVEN** 环境变量中已配置有效的 Access Secret，且提供了目标问题链接或问题 ID
 - **WHEN** 脚本发起请求
 - **THEN** 请求 Header 中 SHALL 包含 `Authorization: Bearer <Secret>`
+- **AND** 请求 Header 中 SHALL 包含 `X-Request-Timestamp: <秒级 UNIX 时间戳>`
 - **AND** 查询参数 SHALL 包含 `Limit=5`
 - **AND** 若提供 `QuestionId`，目标 URL SHALL 为 `https://developer.zhihu.com/api/v1/content/question_answers?QuestionId=<目标问题ID>&Limit=5`
 - **AND** 否则目标 URL SHALL 为 `https://developer.zhihu.com/api/v1/content/question_answers?QuestionUrl=<目标问题链接>&Limit=5`
@@ -119,7 +120,7 @@
 
 ### Requirement: 搜索模式与问题模式的协同
 
-脚本 SHALL 支持 `--question-id`、`--question-url` 与 `--keyword` 三种输入，三者互斥且必须提供其一。`--keyword` 模式先发现最多 3 个 Question ID，再按顺序调用 `question_answers?QuestionUrl=https://www.zhihu.com/question/<id>`，聚合去重后的前 3 条回答；单个 ID 失败时继续下一个。
+脚本 SHALL 支持 `--question-id`、`--question-url` 与 `--keyword` 三种输入，至少提供其一。`--keyword` 与 `--question-id` / `--question-url` 互斥；`--question-id` 与 `--question-url` 可同时提供，此时优先使用 `QuestionId`。`--keyword` 模式先发现最多 3 个 Question ID，再按顺序调用 `question_answers?QuestionUrl=https://www.zhihu.com/question/<id>`，聚合去重后的前 3 条回答；单个 ID 失败时继续下一个。
 
 #### Scenario: 关键词模式端到端
 
