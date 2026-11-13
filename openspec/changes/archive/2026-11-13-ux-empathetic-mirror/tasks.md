@@ -20,7 +20,7 @@
 - [x] 3.4 在同一 spec 增加慢响应用例：将 `/api/analyses` 延迟 3 秒返回，断言 2.1 秒时两句情绪文案均已隐藏、`waiting-state` 可见、无 Spinner；响应到达后进入结果页；验证：慢响应用例通过。
 - [x] 3.5 在 `EmpathyTransition` 中使用 `useReducedMotion`：为真时把淡入淡出时长设为 0，但保留 0.8 / 1.0 / 1.8 秒时间点；验证：Playwright 在 `reducedMotion: "reduce"` 上下文中仍能在 0.0s / 1.0s 看到两句文案（在 3.3 的 spec 中实现）。
 
-## 4. 止损文案与操作（empathetic-reception）
+## 4. 止损文案与操作（action-and-exit）
 
 - [x] 4.1 将 `src/mirror_api/sessions.py` 的 `STOP_LOSS_MESSAGE` 改为逐字文案：「我注意到，你围绕这件事分享了三次。作为一面镜子，我已经把能照出的东西都给你了。如果继续在这里分析，可能只是情绪的重复。现在，真正能改变这段关系的，是你把刚才那个问题问出口。」；同步更新 `tests/test_session.py` 与 `tests/test_api.py` 的逐字断言；验证：`uv run pytest tests/test_session.py tests/test_api.py -q` 通过。
 - [x] 4.2 更新 `web/components/StopLossNotice.tsx` 的两个按钮为「把这个问题问出来（回顾行动卡）」与「暂时放下」，保持只有两个按钮；点击前者展示 `data-testid="previous-action"`，点击后者清空 `sessionStorage` 并回到输入页；验证：`npm --prefix web run typecheck` 通过。

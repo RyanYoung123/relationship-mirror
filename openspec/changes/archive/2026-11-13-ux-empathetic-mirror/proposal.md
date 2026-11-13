@@ -23,7 +23,9 @@
 
 ### Modified Capabilities
 
-（无。当前 `openspec/specs/` 尚无已归档能力；本变更以新能力承载全部 spec 级行为。止损文案与按钮标签在本变更中重新定义，实施时以本变更为准，并在两份 change 归档时先归档 `relationship-mirror-mvp`、再归档本变更。）
+- `action-and-exit`: 对话止损的提示文案与两个操作按钮标签更新为「清醒的善意」版本；止损的触发条件与「不调用分析 Prompt」行为不变。
+
+（归档顺序：先归档 `relationship-mirror-mvp` 创建主 spec，再归档本变更，使 `action-and-exit` 的止损要求以本变更为最终版本。）
 
 ## Impact
 
