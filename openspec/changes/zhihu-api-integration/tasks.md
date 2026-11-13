@@ -23,7 +23,7 @@
 ## 4. 后端扁平加载与回退
 
 - [x] 4.1 扩展 `AnchorEntry` / `AnchorCard`：新增 `is_consult_open: bool = False` 与 `consult_url: str = ""`，与前端字段对齐；`AnchorRepository.from_file` 自动识别扁平同步格式，按设计映射字段并为缺失项提供默认值（`license_status=pending`、`scene_tags=[]`、`published_at/upvotes/reviewed_at` 安全默认）；`match`/`to_card` 继续只放行 `licensed`，`pending` 只保留在仓库内部供复核；验证：`uv run pytest tests/test_anchor_library.py -q -k "flat or defaults or mapping"` 通过。
-- [ ] 4.2 实现加载失败回退：`create_app` 在同步文件缺失/损坏/校验失败时回退到内置 `src/mirror_api/data/anchors.json`；内置也失败时使用空仓库并保持应用可启动；验证：`uv run pytest tests/test_anchor_library.py -q -k "fallback or empty"` 通过。
+- [x] 4.2 实现加载失败回退：`create_app` 在同步文件缺失/损坏/校验失败时回退到内置 `src/mirror_api/data/anchors.json`；内置也失败时记录 Error 日志并使用空仓库，保持应用可启动；验证：`uv run pytest tests/test_anchor_library.py -q -k "fallback or empty"` 通过。
 - [x] 4.3 新增 `tests/fixtures/zhihu_anchor_library.json`（3 条虚构数据），覆盖 `is_consult_open`、`consult_url`、`license_status`、`scene_tags` 缺失与存在两种情况；A/B 使用模型支持的 `licensed`（无 `approved` 枚举）、A 的标签使用白名单内的 `冷暴力/已读不回`；验证：夹具可被 `AnchorRepository.from_file` 加载，且 `pending` 条目不参与匹配。
 
 ## 5. 前端咨询链接

@@ -8,6 +8,7 @@ stay visible to reviewers but never reach an API response or a rendered card.
 """
 
 import json
+import logging
 from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
@@ -23,6 +24,7 @@ __all__ = [
     "AnchorEntry",
     "AnchorRepository",
     "LicenseBoundaryError",
+    "load_repository_with_fallback",
     "match_anchors",
     "to_card",
 ]
@@ -30,6 +32,8 @@ __all__ = [
 LICENSED: Literal["licensed"] = "licensed"
 
 LicenseStatus = Literal["licensed", "unlicensed", "pending"]
+
+logger = logging.getLogger(__name__)
 
 
 class AnchorEntry(BaseModel):
@@ -200,6 +204,10 @@ class AnchorRepository:
     def from_entries(cls, entries: Sequence[AnchorEntry]) -> "AnchorRepository":
         return cls(entries)
 
+    @classmethod
+    def empty(cls) -> "AnchorRepository":
+        return cls([])
+
     def all_entries(self) -> list[AnchorEntry]:
         """Return a copy for review/debug tooling only.
 
@@ -224,6 +232,25 @@ class AnchorRepository:
         ]
         candidates.sort(key=lambda entry: (-entry.upvotes, entry.id))
         return candidates[:limit]
+
+
+def load_repository_with_fallback(
+    primary: Path, fallback: Path
+) -> AnchorRepository:
+    """Load ``primary`` then ``fallback``; use an empty repository if both fail."""
+    candidates = (
+        [Path(primary)]
+        if Path(primary) == Path(fallback)
+        else [Path(primary), Path(fallback)]
+    )
+    for candidate in candidates:
+        try:
+            return AnchorRepository.from_file(candidate)
+        except (OSError, ValueError, TypeError) as exc:
+            logger.error(
+                "锚点数据加载失败：%s（%s）", candidate, type(exc).__name__
+            )
+    return AnchorRepository.empty()
 
 
 def to_card(entry: AnchorEntry) -> AnchorCard:
