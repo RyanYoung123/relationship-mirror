@@ -97,3 +97,49 @@
 - **WHEN** 请求执行事实、解读或行动阶段
 - **THEN** 系统 MUST NOT 向 `developer.zhihu.com` 发起任何请求
 - **AND** 锚点 SHALL 只来自本地静态文件
+
+### Requirement: 基于关键词搜索的动态 Question 发现
+
+系统 SHALL 提供 `zhihu_search(keyword, count=5)`，以 Bearer 鉴权调用 `GET https://developer.zhihu.com/api/v1/content/zhihu_search?Query=<keyword>&Count=5`，从返回 `Items` 的 `Url` 中用正则 `question/(\d+)/answer` 解析 Question ID，去重并最多返回 3 个。
+
+#### Scenario: 搜索并解析 Question ID
+
+- **GIVEN** 传入关键词「冷暴力」
+- **WHEN** 调用 `zhihu_search`，搜索接口返回多个带 `Url` 的 `Items`
+- **THEN** 系统 SHALL 从每条 `Url` 中用 `question/(\d+)/answer` 解析 Question ID
+- **AND** 返回的 ID 列表 SHALL 去重且保持首次出现顺序
+- **AND** 列表长度 MUST NOT 超过 3
+
+#### Scenario: 搜索无匹配结果
+
+- **GIVEN** 搜索接口返回空 `Items` 或所有 `Url` 都不匹配问题格式
+- **WHEN** 调用 `zhihu_search`
+- **THEN** 系统 SHALL 返回空列表
+- **AND** 不得编造 Question ID
+
+### Requirement: 搜索模式与问题模式的协同
+
+脚本 SHALL 支持 `--question-id`、`--question-url` 与 `--keyword` 三种输入，三者互斥且必须提供其一。`--keyword` 模式先发现最多 3 个 Question ID，再按顺序调用 `question_answers?QuestionUrl=https://www.zhihu.com/question/<id>`，聚合去重后的前 3 条回答；单个 ID 失败时继续下一个。
+
+#### Scenario: 关键词模式端到端
+
+- **GIVEN** 运行 `python scripts/fetch_zhihu_anchors.py --keyword "冷暴力"`
+- **WHEN** 搜索发现 Question ID 为 `123456789`
+- **THEN** 系统 SHALL 自动调用 `question_answers?QuestionUrl=https://www.zhihu.com/question/123456789`
+- **AND** 提取前 3 条回答，映射为 `data/anchor_library.json` 的扁平格式
+- **AND** 输出成功后 SHALL 打印「生成成功」
+
+#### Scenario: 多个 Question ID 的聚合
+
+- **GIVEN** 搜索返回 3 个不同的 Question ID
+- **WHEN** 脚本逐个拉取回答
+- **THEN** 系统 SHALL 按 ID 顺序聚合回答，按 `post_url` 去重
+- **AND** 最终只保留前 3 条
+- **AND** 某个 ID 拉取失败时 SHALL 继续尝试下一个，而不是立即终止
+
+#### Scenario: 模式互斥与缺失目标
+
+- **GIVEN** 用户同时传入 `--keyword` 与 `--question-id`，或三者都未提供
+- **WHEN** 脚本解析参数
+- **THEN** 脚本 SHALL 报错并终止，且不发起任何网络请求
+

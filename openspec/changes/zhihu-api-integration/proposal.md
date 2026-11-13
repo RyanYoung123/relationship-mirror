@@ -14,6 +14,7 @@
   - 解析 `Items` 数组，取前 3 条，映射 `Author.Name` → `author_name`、`Url` → `post_url`、`Content` → `content`；用正则去除 HTML 标签，截取前 300 字。
   - 默认 `is_consult_open: false`、`consult_url: ""`；成功时原子写入 `data/anchor_library.json`。
   - HTTP 429/403 打印固定警告并保留已有文件；网络异常同样回退，不覆盖、不清空。
+- 新增 `--keyword` 搜索发现模式：调用 `zhihu_search`（`GET /api/v1/content/zhihu_search?Query=<关键词>&Count=5`）从回答 URL 中解析 Question ID，去重后最多使用 3 个；随后逐个调用 `question_answers`，聚合去重后的前 3 条回答。
 - 新增扁平锚点数据的加载能力：`data/anchor_library.json` 可被后端直接读取并转换为现有锚点卡片；缺少授权状态时默认 `pending`，缺少场景标签时默认为空。
 - 加载失败时回退到内置 `src/mirror_api/data/anchors.json`；两者都不可用时使用空锚点库，页面不得崩溃。
 - 锚点面板的「向本人提问」在答主开放咨询且 `consult_url` 非空时变为高亮链接，使用 `_blank` 打开；否则保持置灰。
@@ -31,10 +32,10 @@
 
 ## Impact
 
-- 新增：`scripts/fetch_zhihu_anchors.py`、`data/` 生成目录、`tests/fixtures/zhihu_anchor_library.json`（虚构测试数据）。
+- 新增：`scripts/fetch_zhihu_anchors.py`、`data/` 生成目录、`tests/test_fetch_zhihu_anchors.py`、`tests/fixtures/zhihu_anchor_library.json`（虚构测试数据）。
 - 后端：`src/mirror_api/anchors.py`（扁平格式加载与回退）、`src/mirror_api/schemas.py`（`consult_url`）、`src/mirror_api/config.py`（可选的同步文件路径）、`src/mirror_api/main.py`（加载失败回退）。
 - 前端：`web/lib/types.ts`、`web/components/AnchorDrawer.tsx`、`web/app/globals.css`、`web/e2e/anchor-drawer.spec.ts`。
-- 配置与文档：`.env.example` 增加 `ZHIHU_ACCESS_SECRET`；新增 `docs/zhihu-api.md`；更新 `docs/anchors.md` 的人工覆盖与授权步骤。
+- 配置与文档：`.env.example` 增加 `ZHIHU_ACCESS_SECRET`；新增 `docs/zhihu-api.md`；更新 `docs/anchors.md` 的人工覆盖与授权步骤；补充 `--keyword` 搜索模式与多 ID 聚合说明。
 - 依赖：同步脚本使用 `requests`（新增运行时依赖）；不引入新的 HTTP 库。
 - 隐私与授权：自动拉取的数据不提交到仓库，默认 `pending`；只有人工确认授权、场景标签与咨询链接后才可能展示。实时知乎 API **不进入** FastAPI 请求路径。
 - 兼容性：现有 `anchors.json` 与 e2e 夹具保持可用；新增字段有默认值，旧数据无需迁移。

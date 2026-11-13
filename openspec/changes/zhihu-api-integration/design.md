@@ -38,7 +38,7 @@
 
 1. 读取 `ZHIHU_ACCESS_SECRET`（优先真实环境变量，缺失时回退读取仓库根目录 `.env`）。
 2. 为空 → 向 stderr 输出 `[错误] 缺失 ZHIHU_ACCESS_SECRET 环境变量，无法请求知乎 API。`，`sys.exit(2)`，**不创建 HTTP 会话**。
-3. 解析目标：优先 `--question-id` / `ZHIHU_QUESTION_ID`；否则 `--question-url` / `ZHIHU_QUESTION_URL`；两者都没有则输出明确错误并以非零状态退出，同样不发起请求。
+3. 解析目标：`--question-id` / `--question-url` / `--keyword` 三者互斥，必须提供其一；`--question-id` / `--question-url` 仍可从 `ZHIHU_QUESTION_ID` / `ZHIHU_QUESTION_URL` 回退。全部缺失或同时提供多个则输出明确错误并以非零状态退出，不发起请求。
 4. 使用 `requests.get`，请求头 `Authorization: Bearer <secret>`，查询参数固定包含 `Limit=5`，并按目标附加 `QuestionId=<id>` 或 `QuestionUrl=<url>`（由 `requests` 负责 URL 编码）。`--insecure` 仅用于本地测试，传入 `verify=False`；默认 `verify=True`。
 
 固定 URL 为 `https://developer.zhihu.com/api/v1/content/question_answers`；不提供环境变量覆盖，避免误连非官方端点。
@@ -47,14 +47,26 @@
 
 ### 3. 响应解析与清洗
 
-- 读取 `payload["Items"]`；不存在时读取 `payload["Data"]`；仍不存在视为空列表。
+- 读取 `payload["Data"]`；不存在时读取 `payload["Items"]`；仍不存在视为空列表。
 - 取前 3 条。
 - 字段映射：
   - `author_name` ← `Author.Name`
   - `post_url` ← `Url`
-  - `content` ← `Content`，依次 `html.unescape`、去 `<...>` 标签、压缩空白、`strip`、截断到 300 字符（含省略号）。
+  - `content` ← `Content`，使用正则 `<[^>]+>` 去除 HTML 标签，截取前 300 个字符。
 - 固定写入 `is_consult_open: false`、`consult_url: ""`。
 - 不写入 `license_status`，让加载层默认 `pending`；脚本 MUST NOT 声称授权。
+
+### 3.1 关键词搜索与多 Question ID 聚合
+
+`zhihu_search(keyword, count=5)` 调用 `GET https://developer.zhihu.com/api/v1/content/zhihu_search`，Bearer 鉴权，查询参数 `Query=<keyword>` 与 `Count=5`。从 `Items[].Url` 中用 `re.search(r"question/(\d+)/answer", url)` 提取 ID，按首次出现去重，最多返回 3 个。
+
+`--keyword` 模式下：
+
+- 与 `--question-id`、`--question-url` 互斥，必须且只能提供一种模式。
+- 对每个发现的 ID 调用 `question_answers`，参数为 `QuestionUrl=https://www.zhihu.com/question/<id>` 与 `Limit=5`。
+- 合并回答并按 `post_url` 去重，只保留前 3 条。
+- 单个 ID 拉取失败时继续下一个 ID；全部失败或搜索为空时保留旧文件并打印兜底警告。
+- 搜索本身返回 401/403 时复用「API Key 无效或额度耗尽」，429 复用额度警告。
 
 ### 4. 原子写入与失败保护
 
@@ -63,6 +75,7 @@
 - 429：打印 `[警告] API 调用受限，请检查额度。将使用本地已有的数据文件。`，退出码 0，不触碰目标文件。
 - SSL 校验失败：打印提示并说明本地测试可加 `--insecure`；网络错误/超时/其他非 2xx：打印 `[警告] 无法获取知乎数据，将使用本地已有的数据文件。`，退出码 0，不触碰目标文件。
 - 解析得到 0 条：视为无可写入数据，保留旧文件并打印警告。
+- 关键词模式：搜索接口的 401/403、429、网络错误与空结果复用上述提示；单个 Question ID 拉取失败继续下一个，全部失败时保留旧文件。
 - `data/` 目录按需创建；生成文件加入 `.gitignore`，测试使用 `tests/fixtures/zhihu_anchor_library.json` 的虚构数据。
 
 ### 5. 扁平数据适配与授权门禁
@@ -133,12 +146,14 @@
 
 ## Risks / Trade-offs
 
-- [知乎 API 实际方法/参数与示例 URL 不完全一致] → 脚本支持 `ZHIHU_API_URL` 与可选 `question_id`；首次接入时以控制台文档为准调整，不影响前端契约。
+- [知乎 API 实际方法/参数与示例 URL 不完全一致] → 默认使用 `QuestionId`（优先）或 `QuestionUrl`，并固定 `Limit=5`；首次接入时以控制台文档为准调整，不影响前端契约。
 - [真实抓取内容涉及授权与隐私] → 默认 `pending`、生成文件 gitignore、不提交真实内容；只有人工确认后才 `licensed`。
-- [HTML 清洗不完美] → 去标签 + 实体还原 + 压缩空白；失败时保留有限长度，避免上下文超载。
+- [HTML 清洗不完美] → 正则去标签并截断 300 字；失败时保留有限长度，避免上下文超载。
+- [搜索返回的 URL 格式不稳定] → 正则不匹配时返回空列表，由调用方回退到本地数据，不编造 Question ID。
+- [多个 Question ID 增加请求次数] → 最多 3 个 ID、按顺序请求、拿到 3 条回答即停止；单个失败不阻塞其余 ID。
 - [回退掩盖配置错误] → 启动日志记录加载失败的类型与路径；测试覆盖回退路径。
-- [固定 300 字截断可能切断语义] → 以省略号标记截断；这是上下文体量换取的确定性。
-- [文档与真实 API 漂移] → `docs/zhihu-api.md` 记录复核日期与默认 URL，后续变更需更新。
+- [固定 300 字截断可能切断语义] → 明确截断规则，避免上下文超载；如需完整语义应在后续版本单独设计。
+- [文档与真实 API 漂移] → `docs/zhihu-api.md` 记录复核日期、端点与搜索参数，后续变更需更新。
 
 ## Migration Plan
 

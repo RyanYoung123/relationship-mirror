@@ -5,6 +5,8 @@
 - [x] 1.1 新增 `requests` 运行时依赖（`uv add requests`），新建 `scripts/fetch_zhihu_anchors.py`：启动时读取 `ZHIHU_ACCESS_SECRET`（环境变量优先，回退 `.env`），为空则向 stderr 输出「[错误] 缺失 ZHIHU_ACCESS_SECRET 环境变量，无法请求知乎 API。」并以非零状态退出；验证：`uv run pytest tests/test_fetch_zhihu_anchors.py::test_missing_secret_exits_without_network -q` 通过（用 monkeypatch 保证未调用 `requests.get`）。
 - [x] 1.2 实现 Bearer 请求：Header 为 `Authorization: Bearer <Secret>`，目标为 `https://developer.zhihu.com/api/v1/content/question_answers`，查询参数固定含 `Limit=5`，并附加 `QuestionId`（优先）或 `QuestionUrl`；目标来自 CLI 或 `ZHIHU_QUESTION_ID` / `ZHIHU_QUESTION_URL`，全部缺失时报错且不发请求；验证：`uv run pytest tests/test_fetch_zhihu_anchors.py -q -k "bearer or question_id or question_url"` 通过。
 - [x] 1.3 增加 `scripts/fetch_zhihu_anchors.py --help` 与模块级 `main()`，保证脚本可独立运行且不导入 FastAPI；验证：`uv run python scripts/fetch_zhihu_anchors.py --help` 退出码为 0，且不发起网络请求。
+- [ ] 1.4 实现 `zhihu_search(keyword, count=5)`：Bearer `GET https://developer.zhihu.com/api/v1/content/zhihu_search?Query=<keyword>&Count=5`，从 `Items[].Url` 用正则 `question/(\d+)/answer` 提取 Question ID，去重保持首次出现顺序，最多返回 3 个；验证：`uv run pytest tests/test_fetch_zhihu_anchors.py -q -k "search"` 通过。
+- [ ] 1.5 实现 `--keyword` 模式并与 `--question-id` / `--question-url` 互斥；关键词模式对每个发现的 ID 调用 `question_answers?QuestionUrl=https://www.zhihu.com/question/<id>`（`Limit=5`），按 `post_url` 去重并聚合前 3 条回答，单个 ID 失败继续下一个；验证：`uv run pytest tests/test_fetch_zhihu_anchors.py -q -k "keyword"` 通过。
 
 ## 2. 解析、清洗与原子写入
 
@@ -16,6 +18,7 @@
 
 - [x] 3.1 处理 401/403：打印「API Key 无效或额度耗尽」，退出码 0，且不覆盖/清空已有 `data/anchor_library.json`；验证：`uv run pytest tests/test_fetch_zhihu_anchors.py -q -k "invalid_key or no_overwrite"` 通过。
 - [x] 3.2 处理 429、网络异常/超时、SSL 校验失败与 0 条结果：429 打印额度警告，SSL 提示可用 `--insecure`，其余打印通用警告；全部保留旧文件、退出码 0（SSL 返回非零）；验证：`uv run pytest tests/test_fetch_zhihu_anchors.py -q -k "rate_limit or network or ssl or empty_result"` 通过。
+- [ ] 3.3 搜索模式异常兜底：搜索接口 401/403 打印「API Key 无效或额度耗尽」，429 打印额度警告，网络异常或空结果打印通用警告；不覆盖/清空已有文件；验证：`uv run pytest tests/test_fetch_zhihu_anchors.py -q -k "search_error or search_empty"` 通过。
 
 ## 4. 后端扁平加载与回退
 
@@ -33,6 +36,7 @@
 - [ ] 6.1 在 `.env.example` 增加 `ZHIHU_ACCESS_SECRET=`、可选的 `ZHIHU_QUESTION_URL` 与 `ZHIHU_QUESTION_ID`；把 `data/anchor_library.json` 加入 `.gitignore`（生成文件不提交）；新增 `docs/zhihu-api.md`，记录凭证配置、`--question-url` / `--question-id` / `--insecure` 用法、清洗规则、401/403/429 兜底与人工覆盖步骤；验证：文档中的命令可执行，`git status` 不出现真实生成文件。
 - [ ] 6.2 更新 `docs/anchors.md` 的人工覆盖流程：必须同时设置 `license_status: "licensed"` 与匹配的 `scene_tags`，否则不会展示或不会命中；验证：按文档修改夹具后，前端可展示咨询链接（由 5.2 覆盖）。
 - [ ] 6.3 全量回归：`uv run pytest`、`uv run ruff check src tests scripts`、`uv run mypy src/mirror_api`、`npm --prefix web run typecheck`、`npm --prefix web run build`、`npm --prefix web run test:e2e`、`openspec validate zhihu-api-integration --strict` 全部通过；验证：记录每条命令的实际输出。
+- [ ] 6.4 在 `docs/zhihu-api.md` 增加 `--keyword` 模式说明：搜索端点、`Query`/`Count=5`、`question/(\d+)/answer` 解析、去重与最多 3 个 ID、逐 ID 聚合规则，以及与 `--question-id` / `--question-url` 的互斥关系；验证：文档中的示例命令与实际脚本参数一致。
 
 ## Workflow follow-up
 
