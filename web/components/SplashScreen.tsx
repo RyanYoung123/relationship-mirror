@@ -6,22 +6,34 @@ import { useEffect, useState } from "react";
 const SPLASH_KEY = "mirror:splash-seen";
 const EASE = [0.22, 0.61, 0.36, 1] as const;
 
+let splashInitialized = false;
+let splashDecision = false;
+
+function shouldShowSplash(): boolean {
+  if (splashInitialized) {
+    return splashDecision;
+  }
+  splashInitialized = true;
+  try {
+    if (window.sessionStorage.getItem(SPLASH_KEY)) {
+      splashDecision = false;
+      return false;
+    }
+    window.sessionStorage.setItem(SPLASH_KEY, "1");
+  } catch {
+    // Private mode / storage disabled: still show the splash once.
+  }
+  splashDecision = true;
+  return true;
+}
+
 export default function SplashScreen() {
   const [visible, setVisible] = useState<boolean | null>(null);
   const [leaving, setLeaving] = useState(false);
   const reduceMotion = useReducedMotion();
 
   useEffect(() => {
-    try {
-      if (window.sessionStorage.getItem(SPLASH_KEY)) {
-        setVisible(false);
-        return;
-      }
-      window.sessionStorage.setItem(SPLASH_KEY, "1");
-    } catch {
-      // Private mode / storage disabled: still show the splash once.
-    }
-    setVisible(true);
+    setVisible(shouldShowSplash());
   }, []);
 
   useEffect(() => {
