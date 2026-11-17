@@ -578,3 +578,49 @@ button:disabled {
 .consult-active:hover {
   filter: brightness(1.05);
 }
+
+.splash-screen {
+  background: var(--bg);
+  display: grid;
+  inset: 0;
+  place-items: center;
+  position: fixed;
+  z-index: 100;
+}
+
+.splash-content {
+  max-width: 44rem;
+  padding: 24px;
+  text-align: center;
+}
+
+.splash-logo {
+  align-items: center;
+  color: var(--ink);
+  display: flex;
+  font-family: var(--font-display);
+  font-size: clamp(26px, 4vw, 38px);
+  gap: 14px;
+  justify-content: center;
+  letter-spacing: 0.08em;
+}
+
+.splash-mark {
+  align-items: center;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-button);
+  color: var(--accent);
+  display: grid;
+  font-size: 22px;
+  height: 46px;
+  place-items: center;
+  width: 46px;
+}
+
+.splash-copy {
+  color: var(--muted);
+  font-size: 17px;
+  line-height: var(--leading-body);
+  margin: 28px auto 0;
+  max-width: 38rem;
+}

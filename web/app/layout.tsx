@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import DisclaimerFooter from "@/components/DisclaimerFooter";
+import SplashScreen from "@/components/SplashScreen";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -13,6 +14,7 @@ export default function RootLayout({
   return (
     <html lang="zh-CN">
       <body>
+        <SplashScreen />
         <div className="app-shell">{children}</div>
         <DisclaimerFooter />
       </body>
