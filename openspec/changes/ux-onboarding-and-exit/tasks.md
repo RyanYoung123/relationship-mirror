@@ -11,7 +11,7 @@
 
 - [x] 2.1 新建 `web/lib/tone.ts`：导出 `ToneType = "social" | "romantic" | "family" | "general"` 与 `inferToneType(result)`；从 `facts[].fact`、`perspectives[].text`、`scene_tags` 按 social → romantic → family → general 的优先级匹配；不调用 LLM、不改后端契约；验证：`npm --prefix web run typecheck` 通过。
 - [x] 2.2 新建 `web/lib/farewells.ts`：为 social / romantic / family / general 各提供至少 4 句一至两句的静态赠言，并提供至少 4 条心理学贴士/沟通技巧；实现 `pickFarewell(tone, random = Math.random)`，从“对应池 + general 池”并集抽取，`general` 只从 general 池抽取；验证：`npm --prefix web run typecheck` 通过。
-- [ ] 2.3 新增 `web/e2e/tone.spec.ts`（Node 侧纯函数测试）：断言职场/同事/抢功 → social，冷暴力/伴侣 → romantic，父母/家人 → family，无关键词 → general；`pickFarewell` 结果属于对应池与 general 池的并集；验证：`npm --prefix web run test:e2e -- e2e/tone.spec.ts` 通过。
+- [x] 2.3 新增 `web/e2e/tone.spec.ts`（Node 侧纯函数测试）：断言职场/同事/抢功 → social，冷暴力/伴侣 → romantic，父母/家人 → family，无关键词 → general；`pickFarewell` 结果属于对应池与 general 池的并集；验证：`npm --prefix web run test:e2e -- e2e/tone.spec.ts` 通过。
 
 ## 3. 退场 ExitScreen
 
