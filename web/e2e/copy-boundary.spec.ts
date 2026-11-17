@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator } from "./base";
 import { okResponse, stopLossResponse } from "./fixtures";
 
 const BANNED_WORDS = ["陪伴", "树洞", "懂你", "倾听", "陪你"];

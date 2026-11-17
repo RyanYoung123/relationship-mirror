@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./base";
 import { okResponse } from "./fixtures";
 
 test("完整主路径", async ({ page }) => {

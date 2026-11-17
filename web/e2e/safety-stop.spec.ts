@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./base";
 import { crisisResponse, mockApi, okResponse, stopLossResponse } from "./fixtures";
 
 test("危机页显示热线且没有继续分析入口", async ({ page }) => {

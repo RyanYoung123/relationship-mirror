@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./base";
 import { openResult } from "./fixtures";
 
 test("无据视角默认折叠，点击后才显示正文", async ({ page }) => {

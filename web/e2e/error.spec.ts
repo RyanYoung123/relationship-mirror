@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./base";
 import { okResponse } from "./fixtures";
 
 test("502 显示重试且不展示部分结果", async ({ page }) => {

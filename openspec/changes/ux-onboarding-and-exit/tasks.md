@@ -4,7 +4,7 @@
 
 - [x] 1.1 新建 `web/components/SplashScreen.tsx`：全屏遮罩，0.0–0.5s 淡入 `splash-logo`「照见 MIRROR」，0.8–1.5s 淡入 `splash-copy`「人在冲突中，很容易把恐惧当成事实。把发生的事和你的想法分开，我们一起来理清它。」，2.0s 起淡出 `splash-overlay` 且 `pointer-events: none`，2.4s 卸载；无按钮、无复杂动画；`prefers-reduced-motion` 下取消淡入淡出但保留时间点；验证：`npm --prefix web run typecheck` 通过。
 - [x] 1.2 在 `web/app/page.tsx` 或根布局挂载 SplashScreen：首次进入且 `sessionStorage` 无 `mirror:splash-seen` 时播放并立即写入该键；同会话刷新不重复；表单始终可编辑；验证：`npm --prefix web run build` 通过，手动刷新两次只播放一次。
-- [ ] 1.3 新增 `web/e2e/base.ts`：导出一个在 `beforeEach` 中通过 `page.addInitScript` 写入 `mirror:splash-seen=1` 的 `test`；把既有 e2e spec 的 `test` 改为从 `./base` 导入，避免普通用例被 Splash 阻塞；验证：`npm --prefix web run test:e2e` 全部通过。
+- [x] 1.3 新增 `web/e2e/base.ts`：导出一个在 `beforeEach` 中通过 `page.addInitScript` 写入 `mirror:splash-seen=1` 的 `test`；把既有 e2e spec 的 `test` 改为从 `./base` 导入，避免普通用例被 Splash 阻塞；验证：`npm --prefix web run test:e2e` 全部通过。
 - [ ] 1.4 新增 `web/e2e/splash.spec.ts`（使用原始 `@playwright/test`）：断言 Splash 首次可见、`splash-logo`/`splash-copy` 按时间出现、2.0s 后表单可交互、`mirror:splash-seen` 被写入；刷新后不再出现 Splash；验证：`npm --prefix web run test:e2e -- e2e/splash.spec.ts` 通过。
 
 ## 2. 关系基调与赠言池

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./base";
 import { fillAndSubmit, mockApi, okResponse } from "./fixtures";
 
 test("结果页渲染事实、视角、边界声明与行动", async ({ page }) => {

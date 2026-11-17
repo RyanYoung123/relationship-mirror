@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./base";
 import { crisisResponse, needsRevisionResponse, okResponse } from "./fixtures";
 
 test("提交后按顺序播放两句微文案且至少 1.5 秒", async ({ page }) => {

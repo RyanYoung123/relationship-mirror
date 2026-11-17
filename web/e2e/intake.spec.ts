@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./base";
 import { mockApi, needsRevisionResponse, okResponse } from "./fixtures";
 
 test("两个字段互相独立", async ({ page }) => {

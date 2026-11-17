@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./base";
 
 test("全局视觉令牌符合极简报告纸规范", async ({ page }) => {
   await page.goto("/");

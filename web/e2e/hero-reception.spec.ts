@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./base";
 import { DISCLAIMER } from "./fixtures";
 
 const HERO_COPY =

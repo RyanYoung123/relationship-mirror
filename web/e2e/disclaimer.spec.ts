@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./base";
 import { DISCLAIMER } from "./fixtures";
 
 test("常驻声明在输入页可见", async ({ page }) => {
