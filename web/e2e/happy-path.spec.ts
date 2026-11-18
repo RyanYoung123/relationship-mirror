@@ -39,5 +39,7 @@ test("完整主路径", async ({ page }) => {
   expect(analyzeCalls).toBe(2);
 
   await page.getByRole("button", { name: "回到现实" }).click();
+  await expect(page.getByTestId("exit-screen")).toBeVisible();
+  await page.getByTestId("exit-close").click();
   await expect(page.getByTestId("intake-form")).toBeVisible();
 });

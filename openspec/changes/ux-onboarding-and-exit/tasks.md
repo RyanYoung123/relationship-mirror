@@ -15,8 +15,8 @@
 
 ## 3. 退场 ExitScreen
 
-- [ ] 3.1 新建 `web/components/ExitScreen.tsx`：接收 `toneType` 与 `onClose`；进入时抽一句赠言并以约 1.2s 极慢淡入；页面只保留 `exit-close`「我已准备好，去面对现实」与底部 `exit-easter-egg`「如果你觉得现在有些沉重，可以点这里」；无输入控件、无其他导航；验证：`npm --prefix web run typecheck` 通过。
-- [ ] 3.2 实现隐藏彩蛋：点击 `exit-easter-egg` 后在赠言下方淡入 `exit-tip` 一条静态贴士，入口文字隐藏或变为已展开状态；不跳转、不长篇；验证：`npm --prefix web run test:e2e -- e2e/exit-screen.spec.ts` 通过。
+- [x] 3.1 新建 `web/components/ExitScreen.tsx`：接收 `toneType` 与 `onClose`；进入时抽一句赠言并以约 1.2s 极慢淡入；页面只保留 `exit-close`「我已准备好，去面对现实」与底部 `exit-easter-egg`「如果你觉得现在有些沉重，可以点这里」；无输入控件、无其他导航；验证：`npm --prefix web run typecheck` 通过。
+- [x] 3.2 实现隐藏彩蛋：点击 `exit-easter-egg` 后在赠言下方淡入 `exit-tip` 一条静态贴士，入口文字隐藏或变为已展开状态；不跳转、不长篇；验证：`npm --prefix web run test:e2e -- e2e/exit-screen.spec.ts` 通过。
 - [ ] 3.3 实现关闭流程：点击 `exit-close` 后显示 `exit-whiteout` 白色遮罩并约 0.4s 淡出，随后调用 `onClose()`；`onClose` 清空 `mirror:last-result` 与 `mirror:splash-seen`，回到输入页；验证：e2e 断言白色遮罩、输入页与 sessionStorage 清空。
 
 ## 4. 接入「回到现实」与既有测试

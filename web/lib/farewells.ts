@@ -52,3 +52,11 @@ export function pickFarewell(
   );
   return pool[index];
 }
+
+export function pickEasterEgg(random: () => number = Math.random): string {
+  const index = Math.min(
+    easterEggs.length - 1,
+    Math.max(0, Math.floor(random() * easterEggs.length)),
+  );
+  return easterEggs[index];
+}

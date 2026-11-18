@@ -4,12 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import AnalysisResult from "@/components/AnalysisResult";
 import EmpathyTransition from "@/components/EmpathyTransition";
 import ErrorNotice from "@/components/ErrorNotice";
+import ExitScreen from "@/components/ExitScreen";
 import IntakeForm from "@/components/IntakeForm";
 import ResultActions from "@/components/ResultActions";
 import SafetyNotice from "@/components/SafetyNotice";
 import StopLossNotice from "@/components/StopLossNotice";
 import { ApiError, analyze, validateIntake } from "@/lib/api";
 import { clearResult, loadResult, saveResult } from "@/lib/storage";
+import { inferToneType, type ToneType } from "@/lib/tone";
 import type {
   AnalyzeRequest,
   AnalyzeResponse,
@@ -35,6 +37,7 @@ type View =
   | { kind: "result"; data: OkResponse }
   | { kind: "safety"; data: CrisisResponse }
   | { kind: "stop_loss"; data: StopLossResponse }
+  | { kind: "exit"; toneType: ToneType }
   | { kind: "error"; message: string; retryable: boolean; input: AnalyzeRequest };
 
 export default function HomePage() {
@@ -197,11 +200,23 @@ export default function HomePage() {
               setView({ kind: "intake" });
             }}
             onReturn={() => {
-              clearResult();
-              setView({ kind: "intake" });
+              setView({
+                kind: "exit",
+                toneType: inferToneType(view.data),
+              });
             }}
           />
         </>
+      ) : null}
+
+      {view.kind === "exit" ? (
+        <ExitScreen
+          toneType={view.toneType}
+          onClose={() => {
+            clearResult();
+            setView({ kind: "intake" });
+          }}
+        />
       ) : null}
 
       {view.kind === "safety" ? <SafetyNotice data={view.data} /> : null}
