@@ -677,3 +677,10 @@ button:disabled {
 .exit-easter-egg:hover {
   opacity: 0.8;
 }
+
+.exit-whiteout {
+  background: #ffffff;
+  inset: 0;
+  position: fixed;
+  z-index: 80;
+}

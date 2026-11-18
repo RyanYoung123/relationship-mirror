@@ -10,7 +10,7 @@ import ResultActions from "@/components/ResultActions";
 import SafetyNotice from "@/components/SafetyNotice";
 import StopLossNotice from "@/components/StopLossNotice";
 import { ApiError, analyze, validateIntake } from "@/lib/api";
-import { clearResult, loadResult, saveResult } from "@/lib/storage";
+import { clearResult, clearSplashSeen, loadResult, saveResult } from "@/lib/storage";
 import { inferToneType, type ToneType } from "@/lib/tone";
 import type {
   AnalyzeRequest,
@@ -214,6 +214,7 @@ export default function HomePage() {
           toneType={view.toneType}
           onClose={() => {
             clearResult();
+            clearSplashSeen();
             setView({ kind: "intake" });
           }}
         />

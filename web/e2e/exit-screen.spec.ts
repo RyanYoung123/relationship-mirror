@@ -47,8 +47,12 @@ test("ExitScreen 展示场景赠言、彩蛋与关闭", async ({ page }) => {
   expect(page.url()).toBe(urlBefore);
 
   await page.getByTestId("exit-close").click();
+  await expect(page.getByTestId("exit-whiteout")).toBeVisible();
   await expect(page.getByTestId("intake-form")).toBeVisible();
   expect(
     await page.evaluate(() => sessionStorage.getItem("mirror:last-result")),
+  ).toBeNull();
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("mirror:splash-seen")),
   ).toBeNull();
 });

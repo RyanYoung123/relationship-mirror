@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useReducedMotion } from "framer-motion";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { pickEasterEgg, pickFarewell } from "@/lib/farewells";
 import type { ToneType } from "@/lib/tone";
 
@@ -15,7 +15,33 @@ interface ExitScreenProps {
 export default function ExitScreen({ toneType, onClose }: ExitScreenProps) {
   const [farewell] = useState(() => pickFarewell(toneType));
   const [tip, setTip] = useState<string | null>(null);
+  const [closing, setClosing] = useState(false);
+  const closedRef = useRef(false);
+  const onCloseRef = useRef(onClose);
   const reduceMotion = useReducedMotion();
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  function finishClose(): void {
+    if (closedRef.current) {
+      return;
+    }
+    closedRef.current = true;
+    onCloseRef.current();
+  }
+
+  useEffect(() => {
+    if (!closing) {
+      return;
+    }
+    const timer = window.setTimeout(
+      finishClose,
+      reduceMotion ? 0 : 420,
+    );
+    return () => window.clearTimeout(timer);
+  }, [closing, reduceMotion]);
 
   return (
     <section
@@ -50,7 +76,8 @@ export default function ExitScreen({ toneType, onClose }: ExitScreenProps) {
           type="button"
           className="primary exit-close"
           data-testid="exit-close"
-          onClick={onClose}
+          disabled={closing}
+          onClick={() => setClosing(true)}
         >
           我已准备好，去面对现实
         </button>
@@ -60,12 +87,27 @@ export default function ExitScreen({ toneType, onClose }: ExitScreenProps) {
             type="button"
             className="exit-easter-egg"
             data-testid="exit-easter-egg"
+            disabled={closing}
             onClick={() => setTip(pickEasterEgg())}
           >
             如果你觉得现在有些沉重，可以点这里
           </button>
         ) : null}
       </div>
+
+      {closing ? (
+        <motion.div
+          className="exit-whiteout"
+          data-testid="exit-whiteout"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{
+            duration: reduceMotion ? 0 : 0.4,
+            ease: EASE,
+          }}
+          onAnimationComplete={finishClose}
+        />
+      ) : null}
     </section>
   );
 }

@@ -17,13 +17,13 @@
 
 - [x] 3.1 新建 `web/components/ExitScreen.tsx`：接收 `toneType` 与 `onClose`；进入时抽一句赠言并以约 1.2s 极慢淡入；页面只保留 `exit-close`「我已准备好，去面对现实」与底部 `exit-easter-egg`「如果你觉得现在有些沉重，可以点这里」；无输入控件、无其他导航；验证：`npm --prefix web run typecheck` 通过。
 - [x] 3.2 实现隐藏彩蛋：点击 `exit-easter-egg` 后在赠言下方淡入 `exit-tip` 一条静态贴士，入口文字隐藏或变为已展开状态；不跳转、不长篇；验证：`npm --prefix web run test:e2e -- e2e/exit-screen.spec.ts` 通过。
-- [ ] 3.3 实现关闭流程：点击 `exit-close` 后显示 `exit-whiteout` 白色遮罩并约 0.4s 淡出，随后调用 `onClose()`；`onClose` 清空 `mirror:last-result` 与 `mirror:splash-seen`，回到输入页；验证：e2e 断言白色遮罩、输入页与 sessionStorage 清空。
+- [x] 3.3 实现关闭流程：点击 `exit-close` 后显示 `exit-whiteout` 白色遮罩并约 0.4s 淡出，随后调用 `onClose()`；`onClose` 清空 `mirror:last-result` 与 `mirror:splash-seen`，回到输入页；验证：e2e 断言白色遮罩、输入页与 sessionStorage 清空。
 
 ## 4. 接入「回到现实」与既有测试
 
-- [ ] 4.1 在 `web/app/page.tsx` 增加 `View.exit`（含 `toneType`）；`ResultActions` 的 `onReturn` 改为 `setView({kind:"exit", toneType: inferToneType(view.data)})`，不在点击时立即清空存储；渲染 `<ExitScreen toneType={...} onClose={...} />`；验证：`npm --prefix web run typecheck` 通过。
-- [ ] 4.2 更新 `web/e2e/no-chat-input.spec.ts` 与 `web/e2e/happy-path.spec.ts`：点击「回到现实」后先断言 `exit-screen`，再点击「我已准备好，去面对现实」，等待白色淡出后断言 `intake-form` 且 `mirror:last-result` 为 null；验证：两个 spec 通过。
-- [ ] 4.3 新增 `web/e2e/exit-screen.spec.ts`：用包含「同事抢了项目功劳」的 `okResponse` 进入结果页，点击「回到现实」→ 断言 `social`/general 赠言属于对应池、只有主按钮与彩蛋入口；点击彩蛋断言贴士出现、入口隐藏且无路由跳转；点击主按钮断言白色遮罩、回到输入页、存储清空；验证：`npm --prefix web run test:e2e -- e2e/exit-screen.spec.ts` 通过。
+- [x] 4.1 在 `web/app/page.tsx` 增加 `View.exit`（含 `toneType`）；`ResultActions` 的 `onReturn` 改为 `setView({kind:"exit", toneType: inferToneType(view.data)})`，不在点击时立即清空存储；渲染 `<ExitScreen toneType={...} onClose={...} />`；验证：`npm --prefix web run typecheck` 通过。
+- [x] 4.2 更新 `web/e2e/no-chat-input.spec.ts` 与 `web/e2e/happy-path.spec.ts`：点击「回到现实」后先断言 `exit-screen`，再点击「我已准备好，去面对现实」，等待白色淡出后断言 `intake-form` 且 `mirror:last-result` 为 null；验证：两个 spec 通过。
+- [x] 4.3 新增 `web/e2e/exit-screen.spec.ts`：用包含「同事抢了项目功劳」的 `okResponse` 进入结果页，点击「回到现实」→ 断言 `social`/general 赠言属于对应池、只有主按钮与彩蛋入口；点击彩蛋断言贴士出现、入口隐藏且无路由跳转；点击主按钮断言白色遮罩、回到输入页、存储清空；验证：`npm --prefix web run test:e2e -- e2e/exit-screen.spec.ts` 通过。
 
 ## 5. 文档与全量回归
 
