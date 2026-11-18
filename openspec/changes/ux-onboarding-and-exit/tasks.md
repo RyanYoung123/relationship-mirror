@@ -27,8 +27,8 @@
 
 ## 5. 文档与全量回归
 
-- [ ] 5.1 更新 `README.md` 的演示流程，说明首访 Splash 与「回到现实」后的 ExitScreen；更新 `docs/verification.md`，新增开屏时间轴、会话内不重复、基调赠言、彩蛋、关闭清空五项证据及实际输出；验证：文档命令可执行，文案与实现一致。
-- [ ] 5.2 全量回归：`uv run pytest`、`uv run ruff check src tests scripts`、`uv run mypy src/mirror_api`、`npm --prefix web run typecheck`、`npm --prefix web run build`、`npm --prefix web run test:e2e`、`openspec validate ux-onboarding-and-exit --strict` 全部通过；验证：记录每条命令的实际输出。
+- [x] 5.1 更新 `README.md` 的演示流程，说明首访 Splash 与「回到现实」后的 ExitScreen；更新 `docs/verification.md`，新增开屏时间轴、会话内不重复、基调赠言、彩蛋、关闭清空五项证据及实际输出；验证：文档命令可执行，文案与实现一致。
+- [x] 5.2 全量回归：`uv run pytest`、`uv run ruff check src tests scripts`、`uv run mypy src/mirror_api`、`npm --prefix web run typecheck`、`npm --prefix web run build`、`npm --prefix web run test:e2e`、`openspec validate ux-onboarding-and-exit --strict` 全部通过；验证：记录每条命令的实际输出。
 
 ## Workflow follow-up
 

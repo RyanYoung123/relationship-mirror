@@ -11,7 +11,7 @@
 | `uv run mypy src/mirror_api` | `Success: no issues found in 20 source files` |
 | `npm --prefix web run typecheck` | 无输出（通过） |
 | `npm --prefix web run build` | `Compiled successfully`，路由含 `/` |
-| `npm --prefix web run test:e2e` | `36 passed` |
+| `npm --prefix web run test:e2e` | `45 passed` |
 
 ## 1. 事实提取的纯净性
 
@@ -143,13 +143,65 @@ uv run ruff check src tests scripts    # All checks passed
 uv run mypy src/mirror_api             # no issues
 npm --prefix web run typecheck         # 通过
 npm --prefix web run build             # Compiled successfully
-npm --prefix web run test:e2e          # 36 passed
+npm --prefix web run test:e2e          # 45 passed
 openspec validate zhihu-api-integration --strict  # valid
 ```
 
 真实知乎 API 拉取尚未执行：当前环境未配置 `ZHIHU_ACCESS_SECRET`。脚本行为由 mock 测试覆盖；配置凭证后可按 [`zhihu-api.md`](zhihu-api.md) 生成真实 `data/anchor_library.json`。
 
-## 8. 结论
+## 8. 开屏与退场（ux-onboarding-and-exit）
+
+### 8.1 开屏时间轴
+
+**命令：**
+
+```bash
+npm --prefix web run test:e2e -- e2e/splash.spec.ts
+```
+
+**期望与实际：** `1 passed`。首次加载 `splash-screen` 可见；0.5s 时 `splash-logo` 可见并包含「照见 MIRROR」；1.5s 时 `splash-copy` 可见且文案逐字一致；2.5s 后 Splash 卸载，`facts-field` 可编辑。
+
+### 8.2 会话内不重复播放
+
+**命令：** 同 `e2e/splash.spec.ts`
+
+**期望与实际：** 同一测试内刷新后 `splash-screen` 数量为 0，输入框立即可编辑；`sessionStorage["mirror:splash-seen"] === "1"`。
+
+### 8.3 基调赠言
+
+**命令：**
+
+```bash
+npm --prefix web run test:e2e -- e2e/tone.spec.ts e2e/exit-screen.spec.ts
+```
+
+**期望与实际：** `8 passed`。基调判定覆盖 social / romantic / family / general 与优先级；social 场景进入 ExitScreen 后，赠言属于 `FAREWELLS.social` 与 `FAREWELLS.general` 的并集。
+
+### 8.4 隐藏彩蛋
+
+**命令：** 同 `e2e/exit-screen.spec.ts`
+
+**期望与实际：** 点击 `exit-easter-egg` 后 `exit-tip` 可见，内容属于 `easterEggs`；入口按钮数量变为 0；页面 URL 不变。
+
+### 8.5 关闭并清空
+
+**命令：** 同 `e2e/exit-screen.spec.ts`
+
+**期望与实际：** 点击 `exit-close` 后 `exit-whiteout` 出现；随后回到 `intake-form`；`mirror:last-result` 与 `mirror:splash-seen` 均为 `null`。
+
+### 8.6 全量回归
+
+```bash
+uv run pytest                          # 337 passed
+uv run ruff check src tests scripts    # All checks passed
+uv run mypy src/mirror_api             # no issues
+npm --prefix web run typecheck         # 通过
+npm --prefix web run build             # Compiled successfully
+npm --prefix web run test:e2e          # 45 passed
+openspec validate ux-onboarding-and-exit --strict  # valid
+```
+
+## 9. 结论
 
 - 五项承诺中四项已由自动化测试覆盖并通过。
 - 第 1 项的手工检查依赖真实模型密钥，当前未执行；其过滤逻辑本身由单元测试覆盖。
