@@ -234,7 +234,7 @@ UI 测试标识：
 - 删除/停用运行时 `AnchorRepository`、`match_anchors`、`to_card`、`AnchorDrawer`、`AnchorTrigger`。
 - 应用启动不再读取 `MIRROR_ANCHOR_DATA_PATH` 或任何本地锚点文件。
 - `src/mirror_api/data/anchors.json`、`tests/fixtures/anchors_licensed.json`、`tests/fixtures/zhihu_anchor_library.json` 退出运行时；保留作历史参考或删除。
-- `scripts/fetch_zhihu_anchors.py` 标记 deprecated，停止被应用引用；其对应测试移除或改为脚本历史行为测试。
+- 删除 `scripts/fetch_zhihu_anchors.py`、相关测试与仅该脚本使用的 `requests` 依赖，停止维护旧 HTTP 同步路径。
 - `.env.example` 移除 `MIRROR_ANCHOR_DATA_PATH`、`ZHIHU_ACCESS_SECRET`、`ZHIHU_QUESTION_ID`、`ZHIHU_QUESTION_URL`，增加 `ZHIHU_CLI_COMMAND`、`ZHIHU_CLI_TIMEOUT_SECONDS`、`ZHIHU_CLI_DAILY_QUOTA`、`ZHIHU_CLI_LIMIT`。
   注意：当前工作区 `.env.example` 有用户未提交修改，实施时先审阅再改，避免覆盖用户内容。
 

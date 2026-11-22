@@ -1,109 +1,84 @@
-# 知乎开放平台锚点同步
+# 知乎 CLI 索引检索
 
-`scripts/fetch_zhihu_anchors.py` 是一条**离线**数据链路：开发者在本地显式运行，从知乎开放平台拉取回答并生成 `data/anchor_library.json`。FastAPI 运行时从不调用知乎 API，只读取本地 JSON。
+本项目通过**官方知乎 CLI**获取真实经历索引，不在 FastAPI 进程内直接请求知乎 API，也不保存回答正文。
 
-## 1. 环境变量
+## 1. 命令格式
 
-| 变量 | 必填 | 说明 |
+本地 CLI 的实际语法（已用 `zhihu-cli --help` 确认）：
+
+```text
+<可执行文件> search zhihu --query <关键词> --count <数量>
+```
+
+示例：
+
+```text
+C:\Users\luffy\AppData\Local\ZhihuCLI\current\zhihu-cli.exe search zhihu --query 冷暴力 --count 5
+```
+
+后端使用 argv 列表与 `shell=False`，关键词始终作为单个参数传入。
+
+## 2. 环境变量
+
+| 变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `ZHIHU_ACCESS_SECRET` | 是 | 知乎 Access Secret；只从环境变量或 `.env` 读取，**不要提交真实值** |
-| `ZHIHU_QUESTION_ID` | 否 | 指定问题 ID；关键词搜索失败时作为兜底 |
-| `ZHIHU_QUESTION_URL` | 否 | 指定问题链接；与 `ZHIHU_QUESTION_ID` 同时存在时优先 ID |
+| `ZHIHU_CLI_COMMAND` | 空，回退 `zhihu-cli` | CLI 可执行文件路径；为空时记录警告 |
+| `ZHIHU_CLI_TIMEOUT_SECONDS` | `3` | 单次执行超时 |
+| `ZHIHU_CLI_DAILY_QUOTA` | `5000` | 每日调用上限，UTC 跨日重置 |
+| `ZHIHU_CLI_LIMIT` | `5` | 结果数量，1–10 |
 
-`.env.example` 中的 `your_zhihu_access_secret_here` 与 `123456789` 都是占位符，使用前必须替换。
+`.env.example` 只提供占位配置。鉴权由 CLI 自己管理，**不要把 Access Secret 写入仓库**。
 
-## 2. 运行模式
+## 3. 调用时机
 
-### 2.1 关键词搜索（动态发现）
+1. 分析流水线完成三次模型调用后，从场景标签与事实中提取 1–3 个关键词。
+2. 只取第一个关键词执行一次 CLI，避免一次分析消耗多次额度。
+3. 清洗结果，只保留 `author_name`、`question_title`、`answer_url`。
+4. 将 `anchor_keywords` 与 `anchor_indexes` 放入分析响应。
 
-```bash
-python scripts/fetch_zhihu_anchors.py --keyword "冷暴力"
-```
+没有关键词、配额耗尽或 CLI 失败时，不阻塞分析，返回空索引。
 
-流程：
+## 4. 输出清洗
 
-1. `GET https://developer.zhihu.com/api/v1/content/zhihu_search`，参数 `Query=<关键词>`、`Count=5`；
-2. 从 `Items[].Url` 用正则 `question/(\d+)/answer` 提取 Question ID；
-3. 去重、保持首次出现顺序、最多 3 个；
-4. 逐个调用 `question_answers?QuestionUrl=https://www.zhihu.com/question/<id>`；
-5. 按 `post_url` 去重，聚合前 3 条回答。
+CLI 的 stdout 约定为 JSON，兼容数组与 `items` / `data` / `results` / `answers` 包装。后端只读取索引字段：
 
-这是“从用户困境动态发现真实参照”的机制：关键词来自用户当前的关系困境，搜索只用于发现候选问题，最终仍只拉取回答摘要，不把搜索结果直接当作已授权内容。
+- `author_name`：去 HTML、压缩空白、截断 64 字符。
+- `question_title`：去 HTML、压缩空白、截断 200 字符。
+- `answer_url`：必须是 `http(s)` 且主机为 `zhihu.com`。
 
-### 2.2 指定问题 ID
+以下内容会被丢弃，绝不进入 API 响应、日志或存储：
 
-```bash
-python scripts/fetch_zhihu_anchors.py --question-id 123456789
-```
+- `Content`
+- `Summary`
+- HTML 正文
+- 任何连续原文片段
 
-也支持 `--question-url "https://www.zhihu.com/question/..."`。`--keyword` 与 `--question-id` / `--question-url` 互斥；后两者同时存在时优先 ID。
+最多保留 5 条，跳过缺字段、非知乎链接与重复链接。
 
-## 3. 请求细节
-
-- 默认问题回答端点：`https://developer.zhihu.com/api/v1/content/question_answers`
-- 搜索端点：`https://developer.zhihu.com/api/v1/content/zhihu_search`
-- Header：
-  - `Authorization: Bearer <ZHIHU_ACCESS_SECRET>`
-  - `X-Request-Timestamp: <秒级 UNIX 时间戳>`
-- 参数：
-  - 回答：`QuestionId` 或 `QuestionUrl`，以及 `Limit=5`
-  - 搜索：`Query` 与 `Count=5`
-- `--insecure`：仅本地测试时关闭 SSL 校验（`verify=False`）。
-
-## 4. 输出
-
-成功写入 `data/anchor_library.json`，并打印「生成成功」。每条记录：
-
-```json
-{
-  "author_name": "作者名",
-  "post_url": "https://www.zhihu.com/question/.../answer/...",
-  "content": "去除 HTML 标签后截取前 300 字",
-  "is_consult_open": false,
-  "consult_url": ""
-}
-```
-
-- `content` 使用正则去除 HTML 标签并截取前 300 个字符。
-- `is_consult_open` 与 `consult_url` 默认 `false` / 空字符串。
-- 脚本不写入 `license_status`，加载时默认 `pending`，因此不会展示。
-
-生成文件已加入 `.gitignore`，不要提交真实抓取内容。
-
-## 5. 错误与兜底
+## 5. 失败与降级
 
 | 场景 | 行为 |
 | --- | --- |
-| 缺少 `ZHIHU_ACCESS_SECRET` | 输出 `[错误] 缺失 ZHIHU_ACCESS_SECRET 环境变量，无法请求知乎 API。`，退出码 2，不发请求 |
-| 缺少目标 | 输出目标缺失错误，退出码 2，不发请求 |
-| 401 / 403 | 打印 `API Key 无效或额度耗尽`，不覆盖旧文件 |
-| 429 | 打印额度警告，不覆盖旧文件 |
-| 搜索为空 / URL 无法解析 | 若 `ZHIHU_QUESTION_ID` 已配置，打印回退警告并直接拉取；否则保留旧文件 |
-| 网络 / SSL 错误 | 保留旧文件；SSL 可临时用 `--insecure` 排查 |
+| `ZHIHU_CLI_COMMAND` 为空 | 回退 `zhihu-cli` 并记录警告 |
+| CLI 不存在 / 不可执行 | 记录警告，返回空索引 |
+| 非 0 退出码 | 记录返回码，返回空索引 |
+| 超过 3 秒 | 记录超时，返回空索引 |
+| 输出不可解析 | 记录警告，返回空索引 |
+| 每日配额耗尽 | 不再执行 CLI，返回空索引 |
 
-无论哪种失败，都不会覆盖或清空已有的 `data/anchor_library.json`。
+以上情况分析接口仍返回 200，其他字段不受影响。前端展示固定兜底文案并提供知乎直搜入口。
 
-## 6. 人工审核与授权
+## 6. 隐私
 
-自动抓取不等于授权。要让数据进入演示：
-
-1. 编辑 `data/anchor_library.json`：
-   - `license_status: "licensed"`（模型只接受 `licensed` / `unlicensed` / `pending`，**没有 `approved`**）；
-   - `scene_tags` 取白名单：`冷暴力`、`已读不回`、`长期忽视`、`争吵后沉默`、`边界不清`、`反复猜疑`；
-   - 需要展示咨询时设置 `is_consult_open: true` 与 `consult_url`。
-2. 让后端读取同步文件：
-
-```bash
-MIRROR_ANCHOR_DATA_PATH=data/anchor_library.json \
-  uv run uvicorn --app-dir src mirror_api.main:app --port 8000
-```
-
-没有 `scene_tags` 的条目不会命中视角；`pending` / `unlicensed` 条目不会展示。详细授权门槛见 [`anchors.md`](anchors.md)。
+- 只向 CLI 发送确定性关键词，不发送原始 `facts` / `thoughts`。
+- 不持久化 CLI 输出，不缓存搜索结果。
+- 日志不记录关键词、stdout、stderr、`Summary` 或 `Content`。
+- 前端不嵌入知乎内容，只在用户点击时打开原帖或搜索页。
 
 ## 7. 验证
 
 ```bash
-uv run pytest tests/test_fetch_zhihu_anchors.py tests/test_anchor_library.py -q
+uv run pytest tests/test_zhihu_cli.py tests/test_cli_quota.py tests/test_anchor_index.py -q
 ```
 
-真实调用需要有效 Secret；没有凭证时，mock 测试仍可通过，但不会生成真实数据。
+真实调用会消耗平台额度，自动化测试使用 fake CLI；如需本机联调，先运行一次 `zhihu-cli --help` 确认路径，再用单个关键词手动执行。

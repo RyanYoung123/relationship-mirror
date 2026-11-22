@@ -8,7 +8,6 @@ dependencies = [
     "fastapi>=0.162.4",
     "openai>=3.49.0",
     "pydantic-settings>=2.16.2",
-    "requests>=2.34.2",
     "uvicorn[standard]>=0.54.0",
 ]
 

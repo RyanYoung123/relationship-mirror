@@ -118,10 +118,19 @@ Content-Type: application/json
     "text": "你看到消息的时候，当时在忙什么？",
     "evidence_ids": ["E-001"]
   },
-  "anchors": [],
+  "anchor_keywords": ["已读不回"],
+  "anchor_indexes": [
+    {
+      "author_name": "林一",
+      "question_title": "伴侣冷暴力怎么办",
+      "answer_url": "https://www.zhihu.com/question/123/answer/456"
+    }
+  ],
   "boundary_notice": "这是基于有限信息的推演，不是事实。"
 }
 ```
+
+`anchor_keywords` 是后端派生的展示关键词；`anchor_indexes` 只包含 `author_name`、`question_title`、`answer_url` 三个字段，最多 5 条。索引来自官方知乎 CLI，CLI 失败、超时或配额耗尽时为空数组，不影响分析响应。
 
 成功响应会设置 `Set-Cookie: mirror_session=...; HttpOnly; SameSite=Lax; Max-Age=1800`。Cookie 只保存会话 ID；服务端内存中只有文本指纹、上一轮行动和时间戳，不保存原始输入或分析结果。
 
@@ -135,7 +144,7 @@ Content-Type: application/json
 
 ### 3.4 危机短路（`200`，`status = "crisis"`）
 
-字段同第 2 节。响应中不会出现 `facts`、`perspectives`、`action` 或 `anchors`。
+字段同第 2 节。响应中不会出现 `facts`、`perspectives`、`action`、`anchor_keywords` 或 `anchor_indexes`。
 
 ### 3.5 会话止损（`200`，`status = "stop_loss"`）
 
@@ -195,7 +204,10 @@ Content-Type: application/json
 | `MIRROR_OPENAI_MODEL` | `gpt-4o-mini` | 模型名 |
 | `MIRROR_SESSION_TTL_SECONDS` | `1800` | 会话 TTL |
 | `MIRROR_SESSION_SIMILARITY_THRESHOLD` | `0.82` | 止损相似度阈值 |
-| `MIRROR_ANCHOR_DATA_PATH` | `src/mirror_api/data/anchors.json` | 锚点数据文件 |
+| `ZHIHU_CLI_COMMAND` | 空，回退 `zhihu-cli` | 官方知乎 CLI 可执行文件 |
+| `ZHIHU_CLI_TIMEOUT_SECONDS` | `3` | CLI 单次执行超时 |
+| `ZHIHU_CLI_DAILY_QUOTA` | `5000` | 每日调用上限 |
+| `ZHIHU_CLI_LIMIT` | `5` | CLI `--count` 参数，1–10 |
 
 ## 6. curl 示例
 

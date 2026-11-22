@@ -8,5 +8,3 @@ web/node_modules/
 web/.next/
 web/playwright-report/
 web/test-results/
-data/anchor_library.json
-data/anchor_library.json.tmp

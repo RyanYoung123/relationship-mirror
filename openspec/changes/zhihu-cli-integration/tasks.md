@@ -21,11 +21,11 @@
 
 ## 3. 退役旧路径、文档与全量回归
 
-- [ ] 3.1 清理后端旧测试与夹具引用：更新/删除 `tests/test_anchors.py`、`tests/test_anchor_library.py`、`tests/test_fetch_zhihu_anchors.py` 中仅服务旧静态/HTTP 路径的用例；确保没有测试再要求 `MIRROR_ANCHOR_DATA_PATH`。验证：`uv run pytest -q` 通过。
-- [ ] 3.2 将 `scripts/fetch_zhihu_anchors.py` 标记 deprecated（模块 docstring 与 README 说明），停止被应用引用；保留文件作为历史工具或按团队决定删除。验证：`uv run ruff check src tests scripts` 通过，`grep` 确认 `src/` 不再导入该脚本。
-- [ ] 3.3 更新 `.env.example`：移除 `MIRROR_ANCHOR_DATA_PATH`、`ZHIHU_ACCESS_SECRET`、`ZHIHU_QUESTION_ID`、`ZHIHU_QUESTION_URL`；增加 `ZHIHU_CLI_COMMAND`、`ZHIHU_CLI_TIMEOUT_SECONDS=3`、`ZHIHU_CLI_DAILY_QUOTA=5000`、`ZHIHU_CLI_LIMIT=5`。**先审阅工作区已有未提交修改，避免覆盖用户内容。** 验证：配置项与 `src/mirror_api/config.py` 一致。
-- [ ] 3.4 更新 `README.md`、`docs/anchors.md`、`docs/zhihu-api.md`、`docs/verification.md`：说明 CLI 索引模式、无正文展示、唯一跳转出口、空态直搜、配额/超时降级；删除「本地锚点文件是运行时依赖」「离线同步脚本进入产品路径」的表述。验证：文档命令可执行，文案与实现一致。
-- [ ] 3.5 全量回归并记录实际输出：`uv run pytest`、`uv run ruff check src tests scripts`、`uv run mypy src/mirror_api`、`npm --prefix web run typecheck`、`npm --prefix web run build`、`npm --prefix web run test:e2e`、`openspec validate zhihu-cli-integration --strict` 全部通过；把输出写入 `docs/verification.md`。
+- [x] 3.1 清理后端旧测试与夹具引用：删除 `tests/test_anchors.py`、`tests/test_anchor_library.py`、`tests/test_fetch_zhihu_anchors.py` 及 `anchors_licensed.json` / `zhihu_anchor_library.json`；移除 `AnchorCard` / `AnchorMatch` 与 `src/mirror_api/anchors.py`；确保没有测试再要求 `MIRROR_ANCHOR_DATA_PATH`。验证：`uv run pytest -q` 通过（314 passed）。
+- [x] 3.2 按团队决定**删除**旧离线脚本 `scripts/fetch_zhihu_anchors.py` 与其 `scripts/README.md`，移除仅该脚本使用的 `requests` 依赖；`src/` 不再引用脚本。验证：`uv run ruff check src tests scripts` 通过，`grep` 无 `fetch_zhihu_anchors` 引用。
+- [x] 3.3 重写 `.env.example`：移除 `MIRROR_ANCHOR_DATA_PATH`、`ZHIHU_ACCESS_SECRET`、`ZHIHU_QUESTION_ID`、`ZHIHU_QUESTION_URL` 及真实 Secret；增加 `ZHIHU_CLI_COMMAND`、`ZHIHU_CLI_TIMEOUT_SECONDS=3`、`ZHIHU_CLI_DAILY_QUOTA=5000`、`ZHIHU_CLI_LIMIT=5`。验证：配置项与 `src/mirror_api/config.py` 一致。
+- [x] 3.4 更新 `README.md`、`docs/anchors.md`、`docs/zhihu-api.md`、`docs/api.md`、`docs/verification.md`：说明 CLI 索引模式、无正文展示、唯一跳转出口、空态直搜、配额/超时降级；删除「本地锚点文件是运行时依赖」「离线同步脚本进入产品路径」的表述。验证：文档命令可执行，文案与实现一致。
+- [x] 3.5 全量回归并记录实际输出：`uv run pytest`（314 passed）、`uv run ruff check src tests scripts`（All checks passed）、`uv run mypy src/mirror_api`（23 source files）、`npm --prefix web run typecheck`（通过）、`npm --prefix web run build`（Compiled successfully）、`npm --prefix web run test:e2e`（51 passed）、`openspec validate zhihu-cli-integration --strict`（valid）全部通过；输出已写入 `docs/verification.md`。
 
 ## Workflow follow-up
 

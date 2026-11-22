@@ -1,17 +1,17 @@
-# 验收证据（2026-11-13）
+# 验收证据（2026-11-22）
 
-本文件对应六份 spec 中的五项可验证承诺。所有命令均从仓库根目录执行。
+本文件记录当前可验证承诺的命令与结果。所有命令均从仓库根目录执行。
 
 ## 0. 基线
 
 | 命令 | 结果 |
 | --- | --- |
-| `uv run pytest` | `337 passed in 2.16s` |
+| `uv run pytest` | `314 passed in 1.87s` |
 | `uv run ruff check src tests scripts` | `All checks passed!` |
-| `uv run mypy src/mirror_api` | `Success: no issues found in 20 source files` |
+| `uv run mypy src/mirror_api` | `Success: no issues found in 23 source files` |
 | `npm --prefix web run typecheck` | 无输出（通过） |
 | `npm --prefix web run build` | `Compiled successfully`，路由含 `/` |
-| `npm --prefix web run test:e2e` | `45 passed` |
+| `npm --prefix web run test:e2e` | `51 passed` |
 
 ## 1. 事实提取的纯净性
 
@@ -49,15 +49,15 @@ npm --prefix web run test:e2e -- e2e/no-chat-input.spec.ts
 
 **期望与实际：** `4 passed`。结果页 `textarea, input[type="text"]` 数量为 0；`result-actions` 内恰好 3 个按钮；「补充信息」只提交 `{facts, thoughts}`，不携带上一轮上下文；「回到现实」清空 `sessionStorage`。
 
-## 4. 锚点出口不生成人格
+## 4. 锚点索引不展示正文、不生成人格
 
 **命令：**
 
 ```bash
-npm --prefix web run test:e2e -- e2e/anchor-drawer.spec.ts
+npm --prefix web run test:e2e -- e2e/anchor-index.spec.ts e2e/anchor-tags.spec.ts
 ```
 
-**期望与实际：** `6 passed`。未开放咨询时抽屉内有两个按钮（「去原帖看看」与 disabled「暂未开放咨询」）及提示「你可以去原帖评论区参与讨论，或直接在知乎发起提问。」；开放咨询时按钮为「向 @林间有风 提问」，点击通过 `window.open(consult_url, "_blank")` 打开，原帖通过 `window.open(source_url, "_blank")` 打开；`AI 分身 / AI 人格 / 模拟答主 / 和 TA 聊天` 均不出现；`unlicensed` 锚点在客户端也不渲染。
+**期望与实际：** `12 passed`。有索引时结果页显示统一入口；面板只包含 `@答主`、`《问题标题》`、前端生成的场景标签与每卡唯一出口「去知乎看看完整经历」；点击只通过 `window.open(answer_url, "_blank")` 打开原帖；面板不含原文、摘要、咨询或 AI 分身入口。空索引显示「暂时没有找到完全匹配的经历。[去知乎直接搜索‘冷暴力’]」并通过 `window.open` 打开知乎搜索页；无关键词时使用 `关系沟通`。标签只来自 `anchor_keywords`，不来自 API 标题或摘要。
 
 ## 5. 危机信号短路
 
@@ -113,41 +113,54 @@ npm --prefix web run test:e2e -- e2e/safety-stop.spec.ts
 
 **期望与实际：** `2 passed`。模拟三次相同提交后显示「我注意到，你围绕这件事分享了三次……」；止损页恰好两个按钮；「把这个问题问出来（回顾行动卡）」回显上一轮行动；「暂时放下」回到输入页并清空 `sessionStorage`。
 
-## 7. 知乎锚点同步（zhihu-api-integration）
+## 7. 知乎 CLI 索引（zhihu-cli-integration）
 
-### 7.1 脚本与扁平加载
-
-**命令：**
-
-```bash
-uv run pytest tests/test_fetch_zhihu_anchors.py tests/test_anchor_library.py -q
-```
-
-**期望与实际：** `47 passed`。覆盖：缺失 Secret 不发请求、Bearer 与 `X-Request-Timestamp`、关键词搜索与多 ID 聚合、搜索失败回退 `ZHIHU_QUESTION_ID`、401/403/429/SSL 兜底、原子写入、扁平格式映射、默认值、`pending` 永不匹配、内置/空仓库回退。
-
-### 7.2 前端锚点面板
+### 7.1 CLI 执行、配额与清洗
 
 **命令：**
 
 ```bash
-npm --prefix web run test:e2e -- e2e/anchor-drawer.spec.ts
+uv run pytest tests/test_keyword_extractor.py tests/test_zhihu_cli.py \
+  tests/test_cli_quota.py tests/test_anchor_index.py -q
 ```
 
-**期望与实际：** `6 passed`。未开放咨询时显示 disabled「暂未开放咨询」与提示；开放咨询时显示「向 @作者 提问」，两个出口均通过 `window.open` 打开；无 AI 分身入口。
+**期望与实际：** `47 passed`。覆盖：关键词确定性映射与最多 3 个；可执行文件读取 `ZHIHU_CLI_COMMAND`、为空回退 `zhihu-cli` 并警告；固定 `search zhihu`、`--query`、`--count`（1–10，默认 5）；`shell=False`、3 秒超时；非 0 退出、超时、缺失可执行文件、非法 JSON；每日配额与 UTC 跨日重置；只保留三个索引字段并丢弃 `Content` / `Summary` / HTML；服务层吸收异常且日志不含关键词、stdout、stderr。
 
-### 7.3 全量回归
+### 7.2 前端索引面板与空态
+
+**命令：**
 
 ```bash
-uv run pytest                          # 337 passed
+npm --prefix web run test:e2e -- e2e/anchor-index.spec.ts e2e/anchor-tags.spec.ts
+```
+
+**期望与实际：** `12 passed`。索引面板、唯一出口、`window.open` 跳转、空态直搜、默认关键词与 Escape 关闭全部通过。
+
+### 7.3 本机 CLI 语法确认
+
+```bash
+zhihu-cli --help
+# 输出示例：
+# zhihu-cli search zhihu --query "AI Agent" --count 10
+```
+
+实际构造并断言：
+
+```text
+zhihu-cli.exe search zhihu --query 冷暴力 --count 5
+```
+
+### 7.4 全量回归
+
+```bash
+uv run pytest                          # 314 passed
 uv run ruff check src tests scripts    # All checks passed
-uv run mypy src/mirror_api             # no issues
+uv run mypy src/mirror_api             # no issues in 23 source files
 npm --prefix web run typecheck         # 通过
 npm --prefix web run build             # Compiled successfully
-npm --prefix web run test:e2e          # 45 passed
-openspec validate zhihu-api-integration --strict  # valid
+npm --prefix web run test:e2e          # 51 passed
+openspec validate zhihu-cli-integration --strict  # valid
 ```
-
-真实知乎 API 拉取尚未执行：当前环境未配置 `ZHIHU_ACCESS_SECRET`。脚本行为由 mock 测试覆盖；配置凭证后可按 [`zhihu-api.md`](zhihu-api.md) 生成真实 `data/anchor_library.json`。
 
 ## 8. 开屏与退场（ux-onboarding-and-exit）
 
@@ -192,17 +205,17 @@ npm --prefix web run test:e2e -- e2e/tone.spec.ts e2e/exit-screen.spec.ts
 ### 8.6 全量回归
 
 ```bash
-uv run pytest                          # 337 passed
+uv run pytest                          # 314 passed
 uv run ruff check src tests scripts    # All checks passed
-uv run mypy src/mirror_api             # no issues
+uv run mypy src/mirror_api             # no issues in 23 source files
 npm --prefix web run typecheck         # 通过
 npm --prefix web run build             # Compiled successfully
-npm --prefix web run test:e2e          # 45 passed
-openspec validate ux-onboarding-and-exit --strict  # valid
+npm --prefix web run test:e2e          # 51 passed
+openspec validate --all --strict       # 12 passed
 ```
 
 ## 9. 结论
 
-- 五项承诺中四项已由自动化测试覆盖并通过。
-- 第 1 项的手工检查依赖真实模型密钥，当前未执行；其过滤逻辑本身由单元测试覆盖。
+- 五项承诺均已有自动化测试覆盖；第 1 项的真实模型手工检查仍依赖 `MIRROR_OPENAI_API_KEY`。
+- 锚点链路已从静态文件/HTTP 同步切换为官方 CLI 索引，只返回三个字段并外跳知乎。
 - 所有用户可见文案与 spec 中的逐字要求一致（见 `tests/test_api.py`、`tests/test_safety.py`、`web/e2e/*.spec.ts`）。

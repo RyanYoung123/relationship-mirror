@@ -1,6 +1,5 @@
 """Shared request/response contracts for the Mirror analysis API."""
 
-from datetime import date
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -38,25 +37,6 @@ class ActionUnit(_StrictModel):
     type: Literal["question", "behavior", "boundary_redirect"]
     text: str
     evidence_ids: list[str] = Field(default_factory=list)
-
-
-class AnchorCard(_StrictModel):
-    id: str
-    excerpt: str
-    author: str
-    source_url: str
-    published_at: date
-    upvotes: int
-    license_status: Literal["licensed", "unlicensed", "pending"]
-    scene_tags: list[str] = Field(default_factory=list)
-    consultation_open: bool
-    is_consult_open: bool = False
-    consult_url: str = ""
-
-
-class AnchorMatch(_StrictModel):
-    perspective_id: str
-    anchor: AnchorCard
 
 
 class AnchorIndex(_StrictModel):
