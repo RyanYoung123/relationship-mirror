@@ -1,5 +1,4 @@
 export type Confidence = "high" | "medium" | "low";
-export type LicenseStatus = "licensed" | "unlicensed" | "pending";
 
 export interface FlaggedTerm {
   term: string;
@@ -29,23 +28,10 @@ export interface ActionUnit {
   evidence_ids: string[];
 }
 
-export interface AnchorCard {
-  id: string;
-  excerpt: string;
-  author: string;
-  source_url: string;
-  published_at: string;
-  upvotes: number;
-  license_status: LicenseStatus;
-  scene_tags: string[];
-  consultation_open: boolean;
-  is_consult_open?: boolean;
-  consult_url?: string;
-}
-
-export interface AnchorMatch {
-  perspective_id: string;
-  anchor: AnchorCard;
+export interface AnchorIndex {
+  author_name: string;
+  question_title: string;
+  answer_url: string;
 }
 
 export interface Hotline {
@@ -75,7 +61,8 @@ export interface OkResponse {
   facts: Fact[];
   perspectives: Perspective[];
   action: ActionUnit;
-  anchors: AnchorMatch[];
+  anchor_keywords: string[];
+  anchor_indexes: AnchorIndex[];
   boundary_notice: string;
 }
 

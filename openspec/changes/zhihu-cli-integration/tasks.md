@@ -13,11 +13,11 @@
 
 ## 2. 前端索引面板、标签与空态
 
-- [ ] 2.1 修改 `web/lib/types.ts`：移除 `AnchorCard` / `AnchorMatch`；新增 `AnchorIndex`；`OkResponse` 增加 `anchor_keywords` / `anchor_indexes`。验证：`npm --prefix web run typecheck` 通过。
-- [ ] 2.2 新增 `web/lib/anchorTags.ts`：按关键词映射「冷暴力 · 沟通中断」等标签，去重、最多 3 个；不读取问题标题或摘要。验证：新增 `web/e2e/anchor-tags.spec.ts` 并运行 `npm --prefix web run test:e2e -- e2e/anchor-tags.spec.ts` 通过。
-- [ ] 2.3 新建 `web/components/AnchorIndexPanel.tsx`：只展示 `@答主`、`《问题标题》`、前端标签；每卡唯一「去知乎看看完整经历」，`window.open(answer_url, '_blank', 'noopener,noreferrer')`；无正文/摘要/咨询入口；Escape 与遮罩可关闭。验证：`npm --prefix web run typecheck` 通过。
-- [ ] 2.4 修改 `web/components/AnalysisResult.tsx`：移除旧 `AnchorDrawer` / `AnchorTrigger` 映射；有索引时显示 `anchor-index-trigger` 并打开面板；无索引时显示固定空态 `暂时没有找到完全匹配的经历。[去知乎直接搜索‘{keyword}’]`，无关键词时用 `关系沟通`，点击打开知乎搜索页。验证：`npm --prefix web run test:e2e -- e2e/anchor-index.spec.ts` 通过。
-- [ ] 2.5 新增 `web/e2e/anchor-index.spec.ts` 并重写/删除 `web/e2e/anchor-drawer.spec.ts`：断言面板只含作者、标题、标签与唯一出口；无 `Summary`/`Content`/原文；点击只调用 `window.open(answer_url, '_blank')`；空索引显示直搜文案且点击打开 `zhihu.com/search`。验证：`npm --prefix web run test:e2e -- e2e/anchor-index.spec.ts` 通过。
+- [x] 2.1 修改 `web/lib/types.ts`：移除 `AnchorCard` / `AnchorMatch`；新增 `AnchorIndex`；`OkResponse` 增加 `anchor_keywords` / `anchor_indexes`。验证：`npm --prefix web run typecheck` 通过。
+- [x] 2.2 新增 `web/lib/anchorTags.ts`：按关键词映射「冷暴力 · 沟通中断」等标签，去重、最多 3 个；不读取问题标题或摘要。验证：新增 `web/e2e/anchor-tags.spec.ts` 并运行 `npm --prefix web run test:e2e -- e2e/anchor-tags.spec.ts` 通过。
+- [x] 2.3 新建 `web/components/AnchorIndexPanel.tsx`：只展示 `@答主`、`《问题标题》`、前端标签；每卡唯一「去知乎看看完整经历」，`window.open(answer_url, '_blank', 'noopener,noreferrer')`；无正文/摘要/咨询入口；Escape 与遮罩可关闭。验证：`npm --prefix web run typecheck` 通过。
+- [x] 2.4 修改 `web/components/AnalysisResult.tsx`：移除旧 `AnchorDrawer` / `AnchorTrigger` 映射；有索引时显示 `anchor-index-trigger` 并打开面板；无索引时显示固定空态 `暂时没有找到完全匹配的经历。[去知乎直接搜索‘{keyword}’]`，无关键词时用 `关系沟通`，点击打开知乎搜索页。验证：`npm --prefix web run test:e2e -- e2e/anchor-index.spec.ts` 通过。
+- [x] 2.5 新增 `web/e2e/anchor-index.spec.ts` 并重写/删除 `web/e2e/anchor-drawer.spec.ts`：断言面板只含作者、标题、标签与唯一出口；无 `Summary`/`Content`/原文；点击只调用 `window.open(answer_url, '_blank')`；空索引显示直搜文案且点击打开 `zhihu.com/search`。验证：`npm --prefix web run test:e2e -- e2e/anchor-index.spec.ts` 通过。
 
 ## 3. 退役旧路径、文档与全量回归
 

@@ -29,7 +29,8 @@ function resultWith(
       text: "你当时在忙什么？",
       evidence_ids: ["E-001"],
     },
-    anchors: [],
+    anchor_keywords: [],
+    anchor_indexes: [],
     boundary_notice: BOUNDARY,
   };
 }

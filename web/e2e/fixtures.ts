@@ -1,7 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import type {
-  AnchorCard,
-  AnchorMatch,
+  AnchorIndex,
   CrisisResponse,
   NeedsRevisionResponse,
   OkResponse,
@@ -12,27 +11,11 @@ export const BOUNDARY_NOTICE = "这是基于有限信息的推演，不是事实
 
 export const DISCLAIMER = "这是一个关系分析工具，不是情感陪伴服务。";
 
-export const anchorFixture: AnchorCard = {
-  id: "anchor-cold-violence",
-  excerpt:
-    "那段时间我每天盯着手机，后来发现我真正害怕的是被抛下。",
-  author: "林间有风",
-  source_url:
+export const anchorIndexFixture: AnchorIndex = {
+  author_name: "林间有风",
+  question_title: "伴侣冷暴力怎么办",
+  answer_url:
     "https://www.zhihu.com/question/000000000/answer/0000000000",
-  published_at: "2023-05-12",
-  upvotes: 1284,
-  license_status: "licensed",
-  scene_tags: ["冷暴力"],
-  consultation_open: false,
-  is_consult_open: false,
-  consult_url: "",
-};
-
-export const openAnchorFixture: AnchorCard = {
-  ...anchorFixture,
-  consultation_open: true,
-  is_consult_open: true,
-  consult_url: "https://www.zhihu.com/consult/demo",
 };
 
 export const okResponse: OkResponse = {
@@ -77,9 +60,8 @@ export const okResponse: OkResponse = {
     text: "你看到消息的时候，当时在忙什么？",
     evidence_ids: ["E-001"],
   },
-  anchors: [
-    { perspective_id: "P-003", anchor: anchorFixture },
-  ],
+  anchor_keywords: ["冷暴力", "不回消息"],
+  anchor_indexes: [anchorIndexFixture],
   boundary_notice: BOUNDARY_NOTICE,
 };
 
@@ -122,13 +104,6 @@ export const stopLossResponse: StopLossResponse = {
     "我注意到，你围绕这件事分享了三次。作为一面镜子，我已经把能照出的东西都给你了。如果继续在这里分析，可能只是情绪的重复。现在，真正能改变这段关系的，是你把刚才那个问题问出口。",
   previous_action: "你看到消息的时候，当时在忙什么？",
 };
-
-export function anchorsFor(
-  perspectiveId: string,
-  anchor: AnchorCard = anchorFixture,
-): AnchorMatch[] {
-  return [{ perspective_id: perspectiveId, anchor }];
-}
 
 interface MockOptions {
   validate?: unknown;

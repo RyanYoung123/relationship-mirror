@@ -2,21 +2,25 @@
 
 import { useState } from "react";
 import ActionCard from "@/components/ActionCard";
-import AnchorDrawer from "@/components/AnchorDrawer";
+import AnchorIndexPanel from "@/components/AnchorIndexPanel";
 import FactList from "@/components/FactList";
 import PerspectiveCard from "@/components/PerspectiveCard";
-import type { AnchorMatch, OkResponse } from "@/lib/types";
+import {
+  fallbackMessage,
+  primaryKeyword,
+  zhihuSearchUrl,
+} from "@/lib/anchorTags";
+import { openInNewTab } from "@/lib/external";
+import type { OkResponse } from "@/lib/types";
 
 export default function AnalysisResult({ data }: { data: OkResponse }) {
   const [highlightedIds, setHighlightedIds] = useState<Set<string>>(new Set());
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [openAnchor, setOpenAnchor] = useState<AnchorMatch | null>(null);
+  const [indexPanelOpen, setIndexPanelOpen] = useState(false);
 
-  const anchorsByPerspective = new Map(
-    data.anchors
-      .filter((match) => match.anchor.license_status === "licensed")
-      .map((match) => [match.perspective_id, match]),
-  );
+  const indexes = data.anchor_indexes ?? [];
+  const keywords = data.anchor_keywords ?? [];
+  const keyword = primaryKeyword(keywords);
 
   function selectPerspective(id: string): void {
     const perspective = data.perspectives.find((item) => item.id === id);
@@ -47,9 +51,7 @@ export default function AnalysisResult({ data }: { data: OkResponse }) {
                 key={perspective.id}
                 perspective={perspective}
                 selected={selectedId === perspective.id}
-                anchor={anchorsByPerspective.get(perspective.id)}
                 onSelect={selectPerspective}
-                onOpenAnchor={setOpenAnchor}
               />
             ))}
           </div>
@@ -58,12 +60,37 @@ export default function AnalysisResult({ data }: { data: OkResponse }) {
 
       <ActionCard action={data.action} />
 
-      {openAnchor ? (
-        <AnchorDrawer
-          match={openAnchor}
-          onClose={() => setOpenAnchor(null)}
-        />
-      ) : null}
+      <div className="anchor-index-entry">
+        {indexes.length > 0 ? (
+          <>
+            <button
+              type="button"
+              className="anchor-index-trigger"
+              data-testid="anchor-index-trigger"
+              onClick={() => setIndexPanelOpen(true)}
+            >
+              有人走过类似的路
+            </button>
+
+            {indexPanelOpen ? (
+              <AnchorIndexPanel
+                indexes={indexes}
+                keywords={keywords}
+                onClose={() => setIndexPanelOpen(false)}
+              />
+            ) : null}
+          </>
+        ) : (
+          <button
+            type="button"
+            className="anchor-index-fallback"
+            data-testid="anchor-index-fallback"
+            onClick={() => openInNewTab(zhihuSearchUrl(keyword))}
+          >
+            {fallbackMessage(keyword)}
+          </button>
+        )}
+      </div>
     </section>
   );
 }

@@ -26,8 +26,10 @@ test("完整主路径", async ({ page }) => {
   await expect(page.getByTestId("result-view")).toBeVisible();
   await expect(page.getByTestId("fact-row-E-001")).toBeVisible();
 
-  await page.getByTestId("anchor-trigger-P-003").click();
-  await expect(page.getByTestId("anchor-drawer")).toContainText("@林间有风");
+  await page.getByTestId("anchor-index-trigger").click();
+  await expect(page.getByTestId("anchor-index-panel")).toContainText(
+    "@林间有风",
+  );
   await page.keyboard.press("Escape");
 
   await page.getByRole("button", { name: "补充信息" }).click();
