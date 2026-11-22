@@ -5,8 +5,10 @@ from mirror_api.schemas import (
     MAX_INPUT_CHARS,
     AnalyzeRequest,
     AnalyzeResponse,
+    AnchorIndex,
     ErrorResponse,
     IntakeValidateResponse,
+    OkResponse,
 )
 
 
@@ -38,7 +40,14 @@ def minimal_payloads() -> list[dict]:
                 },
             ],
             "action": {"type": "question", "text": "你当时最想被怎样回应？", "evidence_ids": []},
-            "anchors": [],
+            "anchor_keywords": ["冷暴力"],
+            "anchor_indexes": [
+                {
+                    "author_name": "林一",
+                    "question_title": "伴侣冷暴力怎么办",
+                    "answer_url": "https://www.zhihu.com/question/123/answer/456",
+                }
+            ],
             "boundary_notice": "这只是一种可能，不是结论。",
         },
         {
@@ -125,3 +134,32 @@ def test_error_response_serializes_retryable():
     body = ErrorResponse(code="pipeline_failed", message="x", retryable=True).model_dump()
 
     assert body["status"] == "error" and body["retryable"] is True
+
+
+def test_anchor_index_is_minimal_and_forbids_extra_fields():
+    index = AnchorIndex(
+        author_name="林一",
+        question_title="伴侣冷暴力怎么办",
+        answer_url="https://www.zhihu.com/question/123/answer/456",
+    )
+
+    assert index.model_dump() == {
+        "author_name": "林一",
+        "question_title": "伴侣冷暴力怎么办",
+        "answer_url": "https://www.zhihu.com/question/123/answer/456",
+    }
+    with pytest.raises(ValidationError):
+        AnchorIndex(
+            author_name="林一",
+            question_title="题目",
+            answer_url="https://www.zhihu.com/question/1/answer/2",
+            summary="不应存在",
+        )
+
+
+def test_ok_response_replaces_anchors_with_anchor_index_fields():
+    fields = OkResponse.model_fields
+
+    assert "anchors" not in fields
+    assert "anchor_keywords" in fields
+    assert "anchor_indexes" in fields

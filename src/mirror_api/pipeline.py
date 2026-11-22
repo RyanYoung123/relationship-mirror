@@ -18,7 +18,6 @@ from mirror_api.action import (
     RawAction,
     normalize_action,
 )
-from mirror_api.anchors import AnchorRepository, match_anchors
 from mirror_api.fact_filter import assign_evidence_ids, clean_fact_texts
 from mirror_api.interpretation import (
     InterpretationShapeError,
@@ -31,7 +30,7 @@ from mirror_api.prompts import (
     build_fact_request,
     build_interpretation_request,
 )
-from mirror_api.schemas import ActionUnit, AnchorMatch, Fact, Perspective
+from mirror_api.schemas import ActionUnit, Fact, Perspective
 
 MAX_STAGE_ATTEMPTS = 2
 
@@ -48,7 +47,6 @@ class AnalysisResult:
     facts: list[Fact]
     perspectives: list[Perspective]
     action: ActionUnit
-    anchors: list[AnchorMatch]
 
 
 class _RawFact(BaseModel):
@@ -133,7 +131,6 @@ def run_analysis(
     thoughts_text: str,
     followup: str | None = None,
     llm: LLMClient,
-    anchors: AnchorRepository,
     analysis_id: str,
 ) -> AnalysisResult:
     facts = _extract_facts(facts_text=facts_text, llm=llm)
@@ -151,7 +148,6 @@ def run_analysis(
         facts=facts,
         perspectives=perspectives,
         action=action,
-        anchors=match_anchors(perspectives, anchors),
     )
 
 

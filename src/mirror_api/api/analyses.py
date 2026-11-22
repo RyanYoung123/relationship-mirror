@@ -56,8 +56,11 @@ def analyse(
         thoughts_text=payload.thoughts,
         followup=payload.followup,
         llm=request.app.state.llm,
-        anchors=request.app.state.anchor_repo,
         analysis_id=f"an_{uuid4().hex}",
+    )
+    anchor_keywords, anchor_indexes = request.app.state.anchor_index_service.build(
+        result.facts,
+        result.perspectives,
     )
 
     store.record_success(
@@ -78,6 +81,7 @@ def analyse(
         facts=result.facts,
         perspectives=result.perspectives,
         action=result.action,
-        anchors=result.anchors,
+        anchor_keywords=anchor_keywords,
+        anchor_indexes=anchor_indexes,
         boundary_notice=BOUNDARY_NOTICE,
     )

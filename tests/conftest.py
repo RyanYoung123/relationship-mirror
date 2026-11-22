@@ -1,17 +1,12 @@
 """Shared pytest fixtures for the mirror_api test suite."""
 
-from pathlib import Path
-
 import pytest
 from fastapi.testclient import TestClient
 
-from mirror_api.anchors import AnchorRepository
 from mirror_api.main import create_app
 from mirror_api.sessions import SessionStore
+from tests.support.fake_anchor_index import FakeAnchorIndexService
 from tests.support.fake_llm import FakeLLMClient
-
-FIXTURES = Path(__file__).parent / "fixtures"
-LICENSED_ANCHORS = FIXTURES / "anchors_licensed.json"
 
 
 @pytest.fixture
@@ -20,18 +15,13 @@ def fake() -> FakeLLMClient:
 
 
 @pytest.fixture
-def repo() -> AnchorRepository:
-    return AnchorRepository.from_file(LICENSED_ANCHORS)
-
-
-@pytest.fixture
 def fake_llm() -> FakeLLMClient:
     return FakeLLMClient()
 
 
 @pytest.fixture
-def anchor_repo() -> AnchorRepository:
-    return AnchorRepository.from_file(LICENSED_ANCHORS)
+def anchor_index_service() -> FakeAnchorIndexService:
+    return FakeAnchorIndexService()
 
 
 @pytest.fixture
@@ -42,12 +32,12 @@ def session_store() -> SessionStore:
 @pytest.fixture
 def client(
     fake_llm: FakeLLMClient,
-    anchor_repo: AnchorRepository,
+    anchor_index_service: FakeAnchorIndexService,
     session_store: SessionStore,
 ) -> TestClient:
     app = create_app(
         llm=fake_llm,
-        anchor_repo=anchor_repo,
+        anchor_index_service=anchor_index_service,  # type: ignore[arg-type]
         session_store=session_store,
     )
     return TestClient(app)

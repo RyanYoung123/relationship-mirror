@@ -59,6 +59,12 @@ class AnchorMatch(_StrictModel):
     anchor: AnchorCard
 
 
+class AnchorIndex(_StrictModel):
+    author_name: str
+    question_title: str
+    answer_url: str
+
+
 class Hotline(_StrictModel):
     name: str
     phone: str
@@ -82,7 +88,8 @@ class OkResponse(_StrictModel):
     facts: list[Fact] = Field(default_factory=list)
     perspectives: list[Perspective] = Field(default_factory=list)
     action: ActionUnit
-    anchors: list[AnchorMatch] = Field(default_factory=list)
+    anchor_keywords: list[str] = Field(default_factory=list)
+    anchor_indexes: list[AnchorIndex] = Field(default_factory=list)
     boundary_notice: str
 
 

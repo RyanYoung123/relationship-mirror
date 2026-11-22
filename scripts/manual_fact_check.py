@@ -16,7 +16,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from mirror_api.anchors import AnchorRepository
 from mirror_api.config import Settings
 from mirror_api.llm import OpenAICompatibleClient
 from mirror_api.pipeline import run_analysis
@@ -32,7 +31,6 @@ def main() -> None:
         facts_text="\n".join(sentences),
         thoughts_text="",
         llm=OpenAICompatibleClient(settings),
-        anchors=AnchorRepository.from_file(settings.anchor_data_path),
         analysis_id="an_manual_check",
     )
 

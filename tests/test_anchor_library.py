@@ -8,7 +8,6 @@ from datetime import date
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
 
 from mirror_api.anchors import (
     AnchorRepository,
@@ -16,8 +15,6 @@ from mirror_api.anchors import (
     load_repository_with_fallback,
     to_card,
 )
-from mirror_api.config import Settings
-from mirror_api.main import BUILTIN_ANCHOR_DATA_PATH, create_app
 
 LEGACY_FIXTURE = Path(__file__).parent / "fixtures" / "anchors_licensed.json"
 ZHIHU_FIXTURE = Path(__file__).parent / "fixtures" / "zhihu_anchor_library.json"
@@ -240,35 +237,4 @@ def test_loader_returns_empty_when_both_sources_fail(tmp_path, caplog):
     assert str(fallback) in caplog.text
 
 
-def test_create_app_falls_back_to_builtin(tmp_path, caplog):
-    primary = tmp_path / "anchor_library.json"
-    primary.write_text("{not valid json", encoding="utf-8")
-    settings = Settings(anchor_data_path=primary, _env_file=None)
 
-    with caplog.at_level(logging.ERROR, logger="mirror_api.anchors"):
-        app = create_app(settings=settings)
-
-    client = TestClient(app)
-    assert client.get("/healthz").status_code == 200
-    assert len(app.state.anchor_repo.all_entries()) == len(
-        AnchorRepository.from_file(BUILTIN_ANCHOR_DATA_PATH).all_entries()
-    )
-    assert str(primary) in caplog.text
-
-
-def test_create_app_starts_with_empty_repo_when_builtin_missing(
-    tmp_path, monkeypatch, caplog
-):
-    monkeypatch.setattr(
-        "mirror_api.main.BUILTIN_ANCHOR_DATA_PATH",
-        tmp_path / "missing-builtin.json",
-    )
-    primary = tmp_path / "missing-primary.json"
-    settings = Settings(anchor_data_path=primary, _env_file=None)
-
-    with caplog.at_level(logging.ERROR, logger="mirror_api.anchors"):
-        app = create_app(settings=settings)
-
-    client = TestClient(app)
-    assert client.get("/healthz").status_code == 200
-    assert app.state.anchor_repo.all_entries() == []

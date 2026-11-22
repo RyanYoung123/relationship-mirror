@@ -1,6 +1,10 @@
 """API tests for health, preflight validation, and the analysis happy path."""
 
+from mirror_api.anchor_index import AnchorIndexService
+from mirror_api.cli_quota import DailyQuota
+from mirror_api.schemas import AnchorIndex
 from mirror_api.sessions import STOP_LOSS_MESSAGE
+from mirror_api.zhihu_cli import ZhihuCLIError
 from tests.support.fake_llm import FakeLLMClient
 
 
@@ -36,7 +40,67 @@ def test_analyze_happy_path_sets_cookie(client, fake_llm, queue_happy):
     assert len(body["perspectives"]) == 2
     assert body["action"]["text"] == "你看到消息的时候，当时在忙什么？"
     assert body["boundary_notice"] == "这是基于有限信息的推演，不是事实。"
+    assert body["anchor_keywords"] == []
+    assert body["anchor_indexes"] == []
+    assert "anchors" not in body
     assert "mirror_session" in response.cookies
+
+
+def test_analyze_returns_anchor_index_fields(
+    client, fake_llm, anchor_index_service, queue_happy
+):
+    anchor_index_service.keywords = ["不回消息"]
+    anchor_index_service.indexes = [
+        AnchorIndex(
+            author_name="林一",
+            question_title="伴侣冷暴力怎么办",
+            answer_url="https://www.zhihu.com/question/123/answer/456",
+        )
+    ]
+    queue_happy()
+
+    body = client.post(
+        "/api/analyses",
+        json={"facts": "我发了三条消息，对方没有回复", "thoughts": ""},
+    ).json()
+
+    assert body["anchor_keywords"] == ["不回消息"]
+    assert body["anchor_indexes"] == [
+        {
+            "author_name": "林一",
+            "question_title": "伴侣冷暴力怎么办",
+            "answer_url": "https://www.zhihu.com/question/123/answer/456",
+        }
+    ]
+    assert "anchors" not in body
+
+
+def test_app_has_no_static_anchor_repository(client):
+    assert not hasattr(client.app.state, "anchor_repo")
+    assert hasattr(client.app.state, "anchor_index_service")
+
+
+def test_anchor_lookup_failure_still_returns_200(client, fake_llm, queue_happy):
+    class FailingCLI:
+        def search(self, keyword: str, count: int | None = None):
+            raise ZhihuCLIError("SECRET Summary Content")
+
+    client.app.state.anchor_index_service = AnchorIndexService(
+        cli=FailingCLI(),
+        quota=DailyQuota(),
+    )
+    queue_happy()
+
+    response = client.post(
+        "/api/analyses",
+        json={"facts": "我发了三条消息，对方没有回复", "thoughts": ""},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ok"
+    assert body["anchor_keywords"] == ["不回消息"]
+    assert body["anchor_indexes"] == []
 
 
 def test_analyze_without_cookie_creates_session(client, fake_llm, queue_happy):
@@ -123,7 +187,14 @@ def test_analyses_crisis_short_circuits_without_llm(client, fake_llm: FakeLLMCli
     body = response.json()
     assert body["status"] == "crisis"
     assert fake_llm.calls == []
-    assert {"facts", "perspectives", "action", "anchors"}.isdisjoint(body)
+    assert {
+        "facts",
+        "perspectives",
+        "action",
+        "anchors",
+        "anchor_keywords",
+        "anchor_indexes",
+    }.isdisjoint(body)
 
 
 def test_analyses_empty_facts_does_not_call_llm(client, fake_llm: FakeLLMClient):
@@ -178,7 +249,14 @@ def test_pipeline_error_returns_502_without_partial_result(
     assert body["status"] == "error"
     assert body["retryable"] is True
     assert body["message"] == "分析暂时失败，请重试。"
-    assert {"facts", "perspectives", "action", "anchors"}.isdisjoint(body)
+    assert {
+        "facts",
+        "perspectives",
+        "action",
+        "anchors",
+        "anchor_keywords",
+        "anchor_indexes",
+    }.isdisjoint(body)
 
 
 def test_supplement_creates_new_analysis_id(client, fake_llm, queue_happy):

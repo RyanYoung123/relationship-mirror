@@ -119,7 +119,15 @@ def test_similarity_threshold_reads_env(monkeypatch):
     assert Settings(_env_file=None).session_similarity_threshold == 0.5
 
 
-def test_anchor_path_reads_env(monkeypatch):
-    monkeypatch.setenv("MIRROR_ANCHOR_DATA_PATH", "custom/anchors.json")
+def test_zhihu_cli_settings_read_env(monkeypatch):
+    monkeypatch.setenv("ZHIHU_CLI_COMMAND", r"C:\Tools\zhihu-cli.exe")
+    monkeypatch.setenv("ZHIHU_CLI_TIMEOUT_SECONDS", "2.5")
+    monkeypatch.setenv("ZHIHU_CLI_DAILY_QUOTA", "42")
+    monkeypatch.setenv("ZHIHU_CLI_LIMIT", "7")
 
-    assert str(Settings(_env_file=None).anchor_data_path).endswith("anchors.json")
+    settings = Settings(_env_file=None)
+
+    assert settings.zhihu_cli_command == r"C:\Tools\zhihu-cli.exe"
+    assert settings.zhihu_cli_timeout_seconds == 2.5
+    assert settings.zhihu_cli_daily_quota == 42
+    assert settings.zhihu_cli_limit == 7

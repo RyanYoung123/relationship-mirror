@@ -1,7 +1,6 @@
-"""Runtime configuration loaded from ``MIRROR_*`` environment variables."""
+"""Runtime configuration loaded from ``MIRROR_*`` and ``ZHIHU_CLI_*`` env vars."""
 
-from pathlib import Path
-
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -17,8 +16,28 @@ class Settings(BaseSettings):
     openai_model: str = "gpt-4o-mini"
     session_ttl_seconds: int = 1800
     session_similarity_threshold: float = 0.82
-    anchor_data_path: Path = Path(__file__).parent / "data" / "anchors.json"
     cors_origins: list[str] = ["http://localhost:3000"]
+
+    zhihu_cli_command: str = Field(
+        default="",
+        validation_alias=AliasChoices("ZHIHU_CLI_COMMAND"),
+    )
+    zhihu_cli_timeout_seconds: float = Field(
+        default=3.0,
+        gt=0,
+        validation_alias=AliasChoices("ZHIHU_CLI_TIMEOUT_SECONDS"),
+    )
+    zhihu_cli_daily_quota: int = Field(
+        default=5000,
+        ge=1,
+        validation_alias=AliasChoices("ZHIHU_CLI_DAILY_QUOTA"),
+    )
+    zhihu_cli_limit: int = Field(
+        default=5,
+        ge=1,
+        le=10,
+        validation_alias=AliasChoices("ZHIHU_CLI_LIMIT"),
+    )
 
 
 __all__ = ["Settings"]

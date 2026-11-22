@@ -1,13 +1,12 @@
 """Application factory and process-level app instance."""
 
-from pathlib import Path
-
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from mirror_api.anchors import AnchorRepository, load_repository_with_fallback
+from mirror_api.anchor_index import AnchorIndexService
 from mirror_api.api import analyses, health, intake
+from mirror_api.cli_quota import DailyQuota
 from mirror_api.config import Settings
 from mirror_api.llm import (
     LLMClient,
@@ -17,24 +16,27 @@ from mirror_api.llm import (
 from mirror_api.pipeline import PipelineError
 from mirror_api.schemas import ErrorResponse
 from mirror_api.sessions import SessionStore
-
-BUILTIN_ANCHOR_DATA_PATH = Path(__file__).parent / "data" / "anchors.json"
+from mirror_api.zhihu_cli import ZhihuCLIClient
 
 
 def create_app(
     *,
     settings: Settings | None = None,
     llm: LLMClient | None = None,
-    anchor_repo: AnchorRepository | None = None,
+    anchor_index_service: AnchorIndexService | None = None,
     session_store: SessionStore | None = None,
 ) -> FastAPI:
     settings = settings or Settings()
     app = FastAPI(title="照见 Mirror", version="0.1.0")
     app.state.settings = settings
     app.state.llm = llm or OpenAICompatibleClient(settings)
-    app.state.anchor_repo = anchor_repo or load_repository_with_fallback(
-        settings.anchor_data_path,
-        BUILTIN_ANCHOR_DATA_PATH,
+    app.state.anchor_index_service = anchor_index_service or AnchorIndexService(
+        cli=ZhihuCLIClient(
+            executable=settings.zhihu_cli_command or None,
+            timeout_seconds=settings.zhihu_cli_timeout_seconds,
+            count=settings.zhihu_cli_limit,
+        ),
+        quota=DailyQuota(limit=settings.zhihu_cli_daily_quota),
     )
     app.state.session_store = session_store or SessionStore(
         ttl_seconds=settings.session_ttl_seconds,
