@@ -1,8 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
-  DEFAULT_FALLBACK_KEYWORD,
   fallbackMessage,
-  primaryKeyword,
   sceneTagsForKeywords,
   zhihuSearchUrl,
 } from "../lib/anchorTags";
@@ -35,9 +33,12 @@ test("未知关键词回退为通用标签", () => {
   ]);
 });
 
-test("主关键词为空时使用安全默认值", () => {
-  expect(primaryKeyword([])).toBe(DEFAULT_FALLBACK_KEYWORD);
-  expect(primaryKeyword(["", "冷暴力"])).toBe("冷暴力");
+test("具体场景词使用对应标签", () => {
+  expect(sceneTagsForKeywords(["同事 抢功"])).toEqual(["职场 · 功劳"]);
+  expect(sceneTagsForKeywords(["父母 贬低"])).toEqual(["家庭 · 贬低"]);
+  expect(sceneTagsForKeywords(["男朋友 不回消息"])).toEqual([
+    "回应缺失 · 沟通中断",
+  ]);
 });
 
 test("兜底文案严格使用第一个关键词", () => {

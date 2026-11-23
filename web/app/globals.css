@@ -475,6 +475,12 @@ textarea {
   color: var(--ink);
 }
 
+.anchor-index-empty {
+  color: var(--muted);
+  font-size: 14px;
+  margin: 0;
+}
+
 .anchor-index-layer {
   position: fixed;
   inset: 0;

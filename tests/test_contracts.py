@@ -41,6 +41,7 @@ def minimal_payloads() -> list[dict]:
             ],
             "action": {"type": "question", "text": "你当时最想被怎样回应？", "evidence_ids": []},
             "anchor_keywords": ["冷暴力"],
+            "used_keyword": "冷暴力",
             "anchor_indexes": [
                 {
                     "author_name": "林一",
@@ -163,3 +164,14 @@ def test_ok_response_replaces_anchors_with_anchor_index_fields():
     assert "anchors" not in fields
     assert "anchor_keywords" in fields
     assert "anchor_indexes" in fields
+    assert "used_keyword" in fields
+
+
+def test_used_keyword_defaults_to_none():
+    response = OkResponse(
+        analysis_id="an_1",
+        action={"type": "question", "text": "你当时在忙什么？"},
+        boundary_notice="这是基于有限信息的推演，不是事实。",
+    )
+
+    assert response.used_keyword is None

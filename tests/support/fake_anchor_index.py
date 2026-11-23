@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from mirror_api.anchor_index import AnchorIndexResult
 from mirror_api.schemas import AnchorIndex, Fact, Perspective
 
 
@@ -12,15 +13,24 @@ class FakeAnchorIndexService:
         self,
         keywords: Sequence[str] | None = None,
         indexes: Sequence[AnchorIndex] | None = None,
+        used_keyword: str | None = None,
     ) -> None:
         self.keywords = list(keywords or [])
         self.indexes = list(indexes or [])
+        self.used_keyword = used_keyword
         self.calls: list[tuple[list[Fact], list[Perspective]]] = []
 
     def build(
         self,
         facts: Sequence[Fact],
         perspectives: Sequence[Perspective],
-    ) -> tuple[list[str], list[AnchorIndex]]:
+    ) -> AnchorIndexResult:
         self.calls.append((list(facts), list(perspectives)))
-        return list(self.keywords), list(self.indexes)
+        used = self.used_keyword
+        if used is None and self.keywords:
+            used = self.keywords[0]
+        return AnchorIndexResult(
+            keywords=list(self.keywords),
+            used_keyword=used,
+            indexes=list(self.indexes),
+        )

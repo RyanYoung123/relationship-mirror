@@ -78,21 +78,48 @@ test("空索引展示固定直搜文案并打开知乎搜索", async ({ page }) 
   expect(await getOpenedWindows(page)).toEqual([[SEARCH_URL, "_blank"]]);
 });
 
-test("没有关键词时直搜默认词", async ({ page }) => {
+test("空态优先使用 used_keyword 而不是 anchor_keywords", async ({ page }) => {
+  await stubWindowOpen(page);
   await mockApi(page, {
     validate: { status: "ok" },
     analyze: {
       ...okResponse,
-      anchor_keywords: [],
+      anchor_keywords: ["冷暴力"],
+      used_keyword: "同事 抢功",
       anchor_indexes: [],
     },
   });
   await page.goto("/");
   await fillAndSubmit(page);
 
-  await expect(page.getByTestId("anchor-index-fallback")).toHaveText(
-    "暂时没有找到完全匹配的经历。[去知乎直接搜索‘关系沟通’]",
+  const fallback = page.getByTestId("anchor-index-fallback");
+  await expect(fallback).toHaveText(
+    "暂时没有找到完全匹配的经历。[去知乎直接搜索‘同事 抢功’]",
   );
+  await fallback.click();
+  expect(await getOpenedWindows(page)).toEqual([
+    ["https://www.zhihu.com/search?type=content&q=%E5%90%8C%E4%BA%8B%20%E6%8A%A2%E5%8A%9F", "_blank"],
+  ]);
+});
+
+test("used_keyword 为 null 时只显示主句且没有搜索入口", async ({ page }) => {
+  await mockApi(page, {
+    validate: { status: "ok" },
+    analyze: {
+      ...okResponse,
+      anchor_keywords: [],
+      used_keyword: null,
+      anchor_indexes: [],
+    },
+  });
+  await page.goto("/");
+  await fillAndSubmit(page);
+
+  await expect(page.getByTestId("anchor-index-empty")).toHaveText(
+    "暂时没有找到完全匹配的经历。",
+  );
+  await expect(page.getByTestId("anchor-index-fallback")).toHaveCount(0);
+  await expect(page.getByRole("link")).toHaveCount(0);
 });
 
 test("Escape 关闭索引面板", async ({ page }) => {

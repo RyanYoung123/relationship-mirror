@@ -62,6 +62,7 @@ export interface OkResponse {
   perspectives: Perspective[];
   action: ActionUnit;
   anchor_keywords: string[];
+  used_keyword?: string | null;
   anchor_indexes: AnchorIndex[];
   boundary_notice: string;
 }

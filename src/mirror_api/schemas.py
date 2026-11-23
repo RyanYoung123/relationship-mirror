@@ -69,6 +69,7 @@ class OkResponse(_StrictModel):
     perspectives: list[Perspective] = Field(default_factory=list)
     action: ActionUnit
     anchor_keywords: list[str] = Field(default_factory=list)
+    used_keyword: str | None = None
     anchor_indexes: list[AnchorIndex] = Field(default_factory=list)
     boundary_notice: str
 

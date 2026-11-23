@@ -6,12 +6,12 @@
 
 | 命令 | 结果 |
 | --- | --- |
-| `uv run pytest` | `314 passed in 1.87s` |
+| `uv run pytest` | `321 passed, 1 skipped in 1.70s` |
 | `uv run ruff check src tests scripts` | `All checks passed!` |
 | `uv run mypy src/mirror_api` | `Success: no issues found in 23 source files` |
 | `npm --prefix web run typecheck` | 无输出（通过） |
 | `npm --prefix web run build` | `Compiled successfully`，路由含 `/` |
-| `npm --prefix web run test:e2e` | `51 passed` |
+| `npm --prefix web run test:e2e` | `52 passed` |
 
 ## 1. 事实提取的纯净性
 
@@ -153,14 +153,51 @@ zhihu-cli.exe search zhihu --query 冷暴力 --count 5
 ### 7.4 全量回归
 
 ```bash
-uv run pytest                          # 314 passed
+uv run pytest                          # 321 passed, 1 skipped
 uv run ruff check src tests scripts    # All checks passed
 uv run mypy src/mirror_api             # no issues in 23 source files
 npm --prefix web run typecheck         # 通过
 npm --prefix web run build             # Compiled successfully
-npm --prefix web run test:e2e          # 51 passed
-openspec validate zhihu-cli-integration --strict  # valid
+npm --prefix web run test:e2e          # 52 passed
+openspec validate concrete-anchor-keywords --strict  # valid
 ```
+
+### 7.5 具体关键词与 used_keyword（concrete-anchor-keywords）
+
+**后端命令：**
+
+```bash
+uv run pytest tests/test_keyword_extractor.py tests/test_anchor_index.py \
+  tests/test_api.py -q
+```
+
+**实际：** `54 passed`。覆盖：
+
+- `男朋友不回消息` → `男朋友 不回消息`
+- `同事抢了我的项目功劳` → `同事 抢功`，即使场景标签含 `边界不清`
+- `父母总是否定我、贬低我` → `父母 贬低`
+- 抽象词不进入检索；没有具体词时 `used_keyword = null`
+- 真实 CLI `Data.Items[].AuthorName` 清洗
+- `ContentType == "Answer"` 过滤，Article 跳过
+- `used_keyword` 在 CLI 成功、无词、配额耗尽、CLI 失败四种分支
+
+**前端命令：**
+
+```bash
+npm --prefix web run test:e2e -- e2e/anchor-index.spec.ts e2e/anchor-tags.spec.ts
+```
+
+**实际：** `13 passed`。覆盖 `anchor_keywords` 与 `used_keyword` 故意不一致时仍使用 `used_keyword`，以及 `null` 时只显示主句、没有搜索入口。
+
+**真实召回：**
+
+```powershell
+$env:ZHIHU_CLI_LIVE="1"
+$env:ZHIHU_CLI_COMMAND="C:\Users\luffy\AppData\Local\ZhihuCLI\current\zhihu-cli.exe"
+uv run pytest tests/test_zhihu_cli_live.py -q
+```
+
+**实际：** `1 passed`。三个场景各返回至少 1 条 Answer，消耗 3 次 CLI 配额。
 
 ## 8. 开屏与退场（ux-onboarding-and-exit）
 
@@ -205,13 +242,13 @@ npm --prefix web run test:e2e -- e2e/tone.spec.ts e2e/exit-screen.spec.ts
 ### 8.6 全量回归
 
 ```bash
-uv run pytest                          # 314 passed
+uv run pytest                          # 321 passed, 1 skipped
 uv run ruff check src tests scripts    # All checks passed
 uv run mypy src/mirror_api             # no issues in 23 source files
 npm --prefix web run typecheck         # 通过
 npm --prefix web run build             # Compiled successfully
-npm --prefix web run test:e2e          # 51 passed
-openspec validate --all --strict       # 12 passed
+npm --prefix web run test:e2e          # 52 passed
+openspec validate --all --strict       # 11 passed
 ```
 
 ## 9. 结论

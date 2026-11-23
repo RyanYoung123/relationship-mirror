@@ -11,22 +11,24 @@ import html
 import logging
 import re
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Any, Protocol
 from urllib.parse import urlsplit
 
 from mirror_api.keyword_extractor import extract_keywords
 from mirror_api.schemas import AnchorIndex, Fact, Perspective
 
-__all__ = ["MAX_INDEXES", "AnchorIndexService", "sanitize_results"]
+__all__ = ["MAX_INDEXES", "AnchorIndexResult", "AnchorIndexService", "sanitize_results"]
 
 MAX_INDEXES = 5
 MAX_AUTHOR_CHARS = 64
 MAX_TITLE_CHARS = 200
 
 _ENVELOPE_KEYS = ("items", "data", "results", "answers")
-_AUTHOR_KEYS = ("author_name", "Author.Name", "author.name", "author")
+_AUTHOR_KEYS = ("AuthorName", "author_name", "Author.Name", "author.name", "author")
 _TITLE_KEYS = ("question_title", "Title", "title", "question.title")
 _URL_KEYS = ("answer_url", "Url", "url", "link")
+_CONTENT_TYPE_KEYS = ("ContentType", "content_type")
 _HTML_TAG = re.compile(r"<[^>]*>")
 _WHITESPACE = re.compile(r"\s+")
 
@@ -132,6 +134,11 @@ def _first(raw: dict[Any, Any], keys: Sequence[str]) -> Any:
     return None
 
 
+def _is_answer(entry: dict[Any, Any]) -> bool:
+    content_type = _first(entry, _CONTENT_TYPE_KEYS)
+    return isinstance(content_type, str) and content_type.strip().lower() == "answer"
+
+
 def sanitize_results(raw: Any, *, limit: int = MAX_INDEXES) -> list[AnchorIndex]:
     """Return at most five unique indexes with only the public three fields."""
     max_items = min(max(limit, 0), MAX_INDEXES)
@@ -142,7 +149,7 @@ def sanitize_results(raw: Any, *, limit: int = MAX_INDEXES) -> list[AnchorIndex]
     seen_urls: set[str] = set()
 
     for entry in _extract_items(raw):
-        if not isinstance(entry, dict):
+        if not isinstance(entry, dict) or not _is_answer(entry):
             continue
 
         author_name = _clean(_first(entry, _AUTHOR_KEYS), limit=MAX_AUTHOR_CHARS)
@@ -169,6 +176,13 @@ def sanitize_results(raw: Any, *, limit: int = MAX_INDEXES) -> list[AnchorIndex]
     return indexes
 
 
+@dataclass(frozen=True, slots=True)
+class AnchorIndexResult:
+    keywords: list[str]
+    used_keyword: str | None
+    indexes: list[AnchorIndex]
+
+
 class AnchorIndexService:
     """Keyword extraction + one CLI call + sanitization, with silent fallback."""
 
@@ -189,20 +203,29 @@ class AnchorIndexService:
         self,
         facts: Sequence[Fact],
         perspectives: Sequence[Perspective],
-    ) -> tuple[list[str], list[AnchorIndex]]:
+    ) -> AnchorIndexResult:
         keywords = extract_keywords(facts, perspectives)
         if not keywords:
-            return [], []
+            return AnchorIndexResult(keywords=[], used_keyword=None, indexes=[])
 
         if not self._quota.try_acquire():
-            return keywords, []
+            return AnchorIndexResult(keywords=keywords, used_keyword=None, indexes=[])
 
+        used_keyword = keywords[0]
         try:
-            raw = self._cli.search(keywords[0], count=self._count)
-            return keywords, sanitize_results(raw, limit=self._limit)
+            raw = self._cli.search(used_keyword, count=self._count)
+            return AnchorIndexResult(
+                keywords=keywords,
+                used_keyword=used_keyword,
+                indexes=sanitize_results(raw, limit=self._limit),
+            )
         except Exception as exc:  # noqa: BLE001 - anchors must never block analysis
             logger.warning(
                 "zhihu cli anchor search unavailable: %s",
                 type(exc).__name__,
             )
-            return keywords, []
+            return AnchorIndexResult(
+                keywords=keywords,
+                used_keyword=used_keyword,
+                indexes=[],
+            )

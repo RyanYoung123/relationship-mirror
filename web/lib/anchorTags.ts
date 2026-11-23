@@ -1,17 +1,16 @@
 const TAG_BY_KEYWORD: Record<string, string> = {
   冷暴力: "冷暴力 · 沟通中断",
   不回消息: "回应缺失 · 沟通中断",
-  职场冲突: "职场冲突 · 边界",
-  家庭沟通: "家庭沟通 · 边界",
+  "男朋友 不回消息": "回应缺失 · 沟通中断",
+  "同事 抢功": "职场 · 功劳",
+  "父母 贬低": "家庭 · 贬低",
+  "领导 否定": "职场 · 否定",
+  "同事 排挤": "职场 · 排挤",
   长期忽视: "长期忽视 · 回应缺失",
-  沟通中断: "沟通中断",
-  边界: "边界 · 沟通",
   猜疑: "猜疑 · 安全感",
 };
 
 const FALLBACK_TAG = "关系困境 · 沟通";
-
-export const DEFAULT_FALLBACK_KEYWORD = "关系沟通";
 
 export function sceneTagsForKeywords(keywords: readonly string[]): string[] {
   const tags: string[] = [];
@@ -27,11 +26,6 @@ export function sceneTagsForKeywords(keywords: readonly string[]): string[] {
   }
 
   return tags;
-}
-
-export function primaryKeyword(keywords: readonly string[]): string {
-  return keywords.find((keyword) => keyword.trim().length > 0)?.trim()
-    ?? DEFAULT_FALLBACK_KEYWORD;
 }
 
 export function zhihuSearchUrl(keyword: string): string {

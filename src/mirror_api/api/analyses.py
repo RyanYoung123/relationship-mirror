@@ -58,7 +58,7 @@ def analyse(
         llm=request.app.state.llm,
         analysis_id=f"an_{uuid4().hex}",
     )
-    anchor_keywords, anchor_indexes = request.app.state.anchor_index_service.build(
+    anchor_result = request.app.state.anchor_index_service.build(
         result.facts,
         result.perspectives,
     )
@@ -81,7 +81,8 @@ def analyse(
         facts=result.facts,
         perspectives=result.perspectives,
         action=result.action,
-        anchor_keywords=anchor_keywords,
-        anchor_indexes=anchor_indexes,
+        anchor_keywords=anchor_result.keywords,
+        used_keyword=anchor_result.used_keyword,
+        anchor_indexes=anchor_result.indexes,
         boundary_notice=BOUNDARY_NOTICE,
     )

@@ -5,11 +5,7 @@ import ActionCard from "@/components/ActionCard";
 import AnchorIndexPanel from "@/components/AnchorIndexPanel";
 import FactList from "@/components/FactList";
 import PerspectiveCard from "@/components/PerspectiveCard";
-import {
-  fallbackMessage,
-  primaryKeyword,
-  zhihuSearchUrl,
-} from "@/lib/anchorTags";
+import { fallbackMessage, zhihuSearchUrl } from "@/lib/anchorTags";
 import { openInNewTab } from "@/lib/external";
 import type { OkResponse } from "@/lib/types";
 
@@ -20,7 +16,7 @@ export default function AnalysisResult({ data }: { data: OkResponse }) {
 
   const indexes = data.anchor_indexes ?? [];
   const keywords = data.anchor_keywords ?? [];
-  const keyword = primaryKeyword(keywords);
+  const usedKeyword = data.used_keyword?.trim() ?? "";
 
   function selectPerspective(id: string): void {
     const perspective = data.perspectives.find((item) => item.id === id);
@@ -80,15 +76,19 @@ export default function AnalysisResult({ data }: { data: OkResponse }) {
               />
             ) : null}
           </>
-        ) : (
+        ) : usedKeyword ? (
           <button
             type="button"
             className="anchor-index-fallback"
             data-testid="anchor-index-fallback"
-            onClick={() => openInNewTab(zhihuSearchUrl(keyword))}
+            onClick={() => openInNewTab(zhihuSearchUrl(usedKeyword))}
           >
-            {fallbackMessage(keyword)}
+            {fallbackMessage(usedKeyword)}
           </button>
+        ) : (
+          <p className="anchor-index-empty" data-testid="anchor-index-empty">
+            暂时没有找到完全匹配的经历。
+          </p>
         )}
       </div>
     </section>

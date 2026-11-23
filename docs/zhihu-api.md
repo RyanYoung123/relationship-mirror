@@ -31,23 +31,24 @@ C:\Users\luffy\AppData\Local\ZhihuCLI\current\zhihu-cli.exe search zhihu --query
 
 ## 3. 调用时机
 
-1. 分析流水线完成三次模型调用后，从场景标签与事实中提取 1–3 个关键词。
-2. 只取第一个关键词执行一次 CLI，避免一次分析消耗多次额度。
-3. 清洗结果，只保留 `author_name`、`question_title`、`answer_url`。
-4. 将 `anchor_keywords` 与 `anchor_indexes` 放入分析响应。
+1. 分析流水线完成三次模型调用后，从事实中提取 1–3 个具体的主体 + 行为词。
+2. 只取第一个词作为 `used_keyword` 执行一次 CLI，避免一次分析消耗多次额度。
+3. 清洗结果，只保留 `ContentType == "Answer"` 的 `author_name`、`question_title`、`answer_url`。
+4. 将 `anchor_keywords`、`used_keyword` 与 `anchor_indexes` 放入分析响应。
 
-没有关键词、配额耗尽或 CLI 失败时，不阻塞分析，返回空索引。
+没有具体关键词或配额耗尽时不调用 CLI，`used_keyword = null`；CLI 失败时若已经发送过查询，`used_keyword` 仍保留实际词。
 
 ## 4. 输出清洗
 
-CLI 的 stdout 约定为 JSON，兼容数组与 `items` / `data` / `results` / `answers` 包装。后端只读取索引字段：
+CLI 的 stdout 约定为 UTF-8 JSON，真实搜索响应形如 `Data.Items[]`。后端只读取索引字段：
 
-- `author_name`：去 HTML、压缩空白、截断 64 字符。
-- `question_title`：去 HTML、压缩空白、截断 200 字符。
-- `answer_url`：必须是 `http(s)` 且主机为 `zhihu.com`。
+- `author_name`：优先取 `AuthorName`，兼容 `author_name` / `Author.Name` / `author.name`；去 HTML、压缩空白、截断 64 字符。
+- `question_title`：取 `Title` / `question_title`；去 HTML、压缩空白、截断 200 字符。
+- `answer_url`：取 `Url` / `answer_url`；必须是 `http(s)` 且主机为 `zhihu.com`。
 
-以下内容会被丢弃，绝不进入 API 响应、日志或存储：
+只保留 `ContentType == "Answer"`（大小写不敏感）；Article 与缺少 `ContentType` 的条目跳过。以下内容会被丢弃，绝不进入 API 响应、日志或存储：
 
+- `ContentText`
 - `Content`
 - `Summary`
 - HTML 正文
@@ -66,13 +67,13 @@ CLI 的 stdout 约定为 JSON，兼容数组与 `items` / `data` / `results` / `
 | 输出不可解析 | 记录警告，返回空索引 |
 | 每日配额耗尽 | 不再执行 CLI，返回空索引 |
 
-以上情况分析接口仍返回 200，其他字段不受影响。前端展示固定兜底文案并提供知乎直搜入口。
+以上情况分析接口仍返回 200，其他字段不受影响。`used_keyword` 非空时前端展示直搜文案；`null` 时只显示主句，不提供搜索入口。
 
 ## 6. 隐私
 
-- 只向 CLI 发送确定性关键词，不发送原始 `facts` / `thoughts`。
+- 只向 CLI 发送具体的主体 + 行为词，不发送原始 `facts` / `thoughts`。
 - 不持久化 CLI 输出，不缓存搜索结果。
-- 日志不记录关键词、stdout、stderr、`Summary` 或 `Content`。
+- 日志不记录关键词、stdout、stderr、`ContentText`、`Summary` 或 `Content`。
 - 前端不嵌入知乎内容，只在用户点击时打开原帖或搜索页。
 
 ## 7. 验证
@@ -81,4 +82,11 @@ CLI 的 stdout 约定为 JSON，兼容数组与 `items` / `data` / `results` / `
 uv run pytest tests/test_zhihu_cli.py tests/test_cli_quota.py tests/test_anchor_index.py -q
 ```
 
-真实调用会消耗平台额度，自动化测试使用 fake CLI；如需本机联调，先运行一次 `zhihu-cli --help` 确认路径，再用单个关键词手动执行。
+真实召回验收：
+
+```powershell
+$env:ZHIHU_CLI_LIVE="1"
+uv run pytest tests/test_zhihu_cli_live.py -q
+```
+
+该测试会为「男朋友 不回消息」「同事 抢功」「父母 贬低」各执行一次真实搜索，消耗 CLI 配额；默认测试套件跳过。

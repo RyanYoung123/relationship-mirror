@@ -41,6 +41,7 @@ def test_analyze_happy_path_sets_cookie(client, fake_llm, queue_happy):
     assert body["action"]["text"] == "你看到消息的时候，当时在忙什么？"
     assert body["boundary_notice"] == "这是基于有限信息的推演，不是事实。"
     assert body["anchor_keywords"] == []
+    assert body["used_keyword"] is None
     assert body["anchor_indexes"] == []
     assert "anchors" not in body
     assert "mirror_session" in response.cookies
@@ -50,6 +51,7 @@ def test_analyze_returns_anchor_index_fields(
     client, fake_llm, anchor_index_service, queue_happy
 ):
     anchor_index_service.keywords = ["不回消息"]
+    anchor_index_service.used_keyword = "不回消息"
     anchor_index_service.indexes = [
         AnchorIndex(
             author_name="林一",
@@ -65,6 +67,7 @@ def test_analyze_returns_anchor_index_fields(
     ).json()
 
     assert body["anchor_keywords"] == ["不回消息"]
+    assert body["used_keyword"] == "不回消息"
     assert body["anchor_indexes"] == [
         {
             "author_name": "林一",
@@ -100,6 +103,7 @@ def test_anchor_lookup_failure_still_returns_200(client, fake_llm, queue_happy):
     body = response.json()
     assert body["status"] == "ok"
     assert body["anchor_keywords"] == ["不回消息"]
+    assert body["used_keyword"] == "不回消息"
     assert body["anchor_indexes"] == []
 
 

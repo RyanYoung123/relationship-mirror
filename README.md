@@ -102,11 +102,13 @@ openspec validate --all --strict
 
 ## 知乎 CLI 索引
 
-分析完成后，后端用确定性关键词执行官方知乎 CLI：
+分析完成后，后端从事实中提取具体的主体 + 行为词，再执行官方知乎 CLI：
 
 ```text
-<可执行文件> search zhihu --query <关键词> --count 5
+<可执行文件> search zhihu --query <used_keyword> --count 5
 ```
+
+示例：`男朋友不回消息` → `男朋友 不回消息`，`同事抢功` → `同事 抢功`，`父母贬低` → `父母 贬低`。
 
 配置 `.env`：
 
@@ -117,9 +119,10 @@ ZHIHU_CLI_DAILY_QUOTA=5000
 ZHIHU_CLI_LIMIT=5
 ```
 
-- 只保留 `author_name`、`question_title`、`answer_url`；`Content`、`Summary` 与任何正文都会被丢弃。
+- 只保留 `ContentType == "Answer"` 的 `author_name`、`question_title`、`answer_url`；Article、`ContentText`、`Summary` 与任何正文都会被丢弃。
+- `used_keyword` 是实际传给 `--query` 的词；没有具体词或配额耗尽、未调用 CLI 时为 `null`，前端不伪造搜索入口。
 - 每日调用默认上限 5000，单次超时 3 秒。
-- CLI 缺失、非 0 退出、超时、输出不可解析或配额耗尽时，返回空索引，分析仍为 200；前端展示「暂时没有找到完全匹配的经历」与知乎直搜入口。
+- CLI 缺失、非 0 退出、超时、输出不可解析或配额耗尽时，返回空索引，分析仍为 200；`used_keyword` 非空时显示直搜文案，`null` 时只显示主句。
 - 鉴权由 CLI 自己管理，应用不读取知乎 Access Secret。详见 [`docs/zhihu-api.md`](docs/zhihu-api.md) 与 [`docs/anchors.md`](docs/anchors.md)。
 
 ## 危机信号

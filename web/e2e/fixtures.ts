@@ -61,6 +61,7 @@ export const okResponse: OkResponse = {
     evidence_ids: ["E-001"],
   },
   anchor_keywords: ["冷暴力", "不回消息"],
+  used_keyword: "冷暴力",
   anchor_indexes: [anchorIndexFixture],
   boundary_notice: BOUNDARY_NOTICE,
 };

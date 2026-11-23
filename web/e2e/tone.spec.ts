@@ -30,6 +30,7 @@ function resultWith(
       evidence_ids: ["E-001"],
     },
     anchor_keywords: [],
+    used_keyword: null,
     anchor_indexes: [],
     boundary_notice: BOUNDARY,
   };

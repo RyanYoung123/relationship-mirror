@@ -1,4 +1,4 @@
-"""Deterministic keyword extraction for Zhihu CLI search."""
+"""Deterministic concrete keyword extraction for Zhihu CLI search."""
 
 from mirror_api.keyword_extractor import extract_keywords
 from mirror_api.schemas import Fact, Perspective
@@ -20,38 +20,66 @@ def perspective(scene_tags: list[str], perspective_id: str = "P-001") -> Perspec
     )
 
 
-def test_maps_scene_tags_in_order_and_dedupes():
+def test_extracts_subject_and_behavior_for_workplace():
     keywords = extract_keywords(
-        [fact("对方没有回复")],
-        [
-            perspective(["冷暴力", "已读不回"]),
-            perspective(["冷暴力", "长期忽视"], perspective_id="P-002"),
-        ],
+        [fact("同事抢了我的项目功劳")],
+        [perspective(["边界不清"])],
     )
 
-    assert keywords == ["冷暴力", "不回消息", "长期忽视"]
+    assert keywords == ["同事 抢功"]
+    assert "边界" not in keywords
 
 
-def test_caps_keywords_at_three():
+def test_extracts_parents_belittle():
     keywords = extract_keywords(
-        [fact("同事抢功，父母也不理解")],
-        [
-            perspective(
-                ["冷暴力", "已读不回", "长期忽视", "争吵后沉默", "边界不清", "反复猜疑"]
-            )
-        ],
+        [fact("父母总是否定我、贬低我")],
+        [perspective(["边界不清"])],
     )
+
+    assert keywords == ["父母 贬低"]
+    assert "家庭沟通" not in keywords
+    assert "边界" not in keywords
+
+
+def test_extracts_boyfriend_no_reply():
+    keywords = extract_keywords(
+        [fact("男朋友不回消息")],
+        [perspective([])],
+    )
+
+    assert keywords == ["男朋友 不回消息"]
+
+
+def test_preserves_subject_for_leader():
+    assert extract_keywords([fact("领导在会上否定了我")], []) == ["领导 否定"]
+
+
+def test_no_subject_uses_behavior_only():
+    assert extract_keywords([fact("对方冷暴力")], []) == ["冷暴力"]
+
+
+def test_abstract_only_returns_empty():
+    assert extract_keywords([fact("我们之间没有边界")], []) == []
+
+
+def test_abstract_terms_never_enter_output():
+    keywords = extract_keywords([fact("沟通、内耗、边界、情绪")], [])
+
+    assert keywords == []
+
+
+def test_dedupes_and_caps_at_three():
+    facts = [
+        fact("同事抢了我的项目功劳", "E-001"),
+        fact("父母总是否定我、贬低我", "E-002"),
+        fact("领导在会上否定了我", "E-003"),
+        fact("男朋友不回消息", "E-004"),
+    ]
+
+    keywords = extract_keywords(facts, [])
 
     assert len(keywords) == 3
-
-
-def test_maps_workplace_and_family_signals_from_facts():
-    assert extract_keywords([fact("领导在会上否定了我")], []) == ["职场冲突"]
-    assert extract_keywords([fact("我和父母又吵架了")], []) == ["家庭沟通"]
-
-
-def test_returns_empty_when_no_signal_matches():
-    assert extract_keywords([fact("他今天穿了一件蓝色外套")], [perspective([])]) == []
+    assert len(set(keywords)) == 3
 
 
 def test_never_returns_raw_fact_text():

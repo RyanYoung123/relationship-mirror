@@ -76,6 +76,8 @@ def test_search_uses_argv_shell_false_and_timeout(monkeypatch):
     assert captured["timeout"] == 3
     assert captured["capture_output"] is True
     assert captured["text"] is True
+    assert captured["encoding"] == "utf-8"
+    assert captured["errors"] == "replace"
     assert captured["check"] is False
 
 
