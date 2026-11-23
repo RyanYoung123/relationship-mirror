@@ -13,6 +13,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+from mirror_api.anchor_index import AnchorCandidate
 from mirror_api.llm import LLMRequest
 from mirror_api.schemas import Fact, Perspective
 
@@ -27,6 +28,7 @@ _STAGE_FILES = {
     "fact": "fact_extraction.md",
     "interpretation": "interpretation.md",
     "action": "action.md",
+    "anchor_rerank": "anchor_rerank.md",
 }
 
 
@@ -64,6 +66,31 @@ def build_interpretation_request(
     )
 
 
+def build_anchor_rerank_request(
+    facts: Sequence[Fact],
+    candidates: Sequence[AnchorCandidate],
+    *,
+    timeout_seconds: float = 2.0,
+) -> LLMRequest:
+    payload = {
+        "facts": [{"id": fact.id, "fact": fact.fact} for fact in facts],
+        "candidates": [
+            {
+                "id": candidate.id,
+                "title": candidate.question_title,
+                "content_text": candidate.content_text,
+            }
+            for candidate in candidates
+        ],
+    }
+    return LLMRequest(
+        stage="anchor_rerank",
+        system=_system_prompt(_STAGE_FILES["anchor_rerank"]),
+        user=_user(payload),
+        timeout_seconds=timeout_seconds,
+    )
+
+
 def build_action_request(
     facts: Sequence[Fact],
     perspectives: Sequence[Perspective],
@@ -93,6 +120,7 @@ def build_action_request(
 
 __all__ = [
     "build_action_request",
+    "build_anchor_rerank_request",
     "build_fact_request",
     "build_interpretation_request",
 ]

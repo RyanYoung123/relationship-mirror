@@ -1,4 +1,4 @@
-# 验收证据（2026-11-22）
+# 验收证据（2026-11-23）
 
 本文件记录当前可验证承诺的命令与结果。所有命令均从仓库根目录执行。
 
@@ -6,9 +6,9 @@
 
 | 命令 | 结果 |
 | --- | --- |
-| `uv run pytest` | `321 passed, 1 skipped in 1.70s` |
+| `uv run pytest` | `346 passed, 1 skipped in 1.78s` |
 | `uv run ruff check src tests scripts` | `All checks passed!` |
-| `uv run mypy src/mirror_api` | `Success: no issues found in 23 source files` |
+| `uv run mypy src/mirror_api` | `Success: no issues found in 24 source files` |
 | `npm --prefix web run typecheck` | 无输出（通过） |
 | `npm --prefix web run build` | `Compiled successfully`，路由含 `/` |
 | `npm --prefix web run test:e2e` | `52 passed` |
@@ -153,13 +153,13 @@ zhihu-cli.exe search zhihu --query 冷暴力 --count 5
 ### 7.4 全量回归
 
 ```bash
-uv run pytest                          # 321 passed, 1 skipped
+uv run pytest                          # 346 passed, 1 skipped
 uv run ruff check src tests scripts    # All checks passed
-uv run mypy src/mirror_api             # no issues in 23 source files
+uv run mypy src/mirror_api             # no issues in 24 source files
 npm --prefix web run typecheck         # 通过
 npm --prefix web run build             # Compiled successfully
 npm --prefix web run test:e2e          # 52 passed
-openspec validate concrete-anchor-keywords --strict  # valid
+openspec validate semantic-anchor-rerank --strict  # valid
 ```
 
 ### 7.5 具体关键词与 used_keyword（concrete-anchor-keywords）
@@ -198,6 +198,42 @@ uv run pytest tests/test_zhihu_cli_live.py -q
 ```
 
 **实际：** `1 passed`。三个场景各返回至少 1 条 Answer，消耗 3 次 CLI 配额。
+
+### 7.6 语义重排（semantic-anchor-rerank）
+
+**后端命令：**
+
+```bash
+uv run pytest tests/test_keyword_extractor.py tests/test_anchor_index.py \
+  tests/test_anchor_rerank.py tests/test_prompts.py tests/test_api.py -q
+```
+
+**实际：** `90 passed`。覆盖：
+
+- `对象因为太忙而没回消息` → `对象 不回消息`
+- 伴侣忙碌 vs 陌生人厌烦 → 丢弃
+- 伴侣忙碌 vs 伴侣忙碌 → 保留
+- 职场抢功 vs 职场抢功 → 保留
+- 家庭控制 vs 伴侣控制 → 丢弃
+- `keep=true` 但关系或冲突不一致 → 仍丢弃
+- 全部候选丢弃 → 空 `anchor_indexes`，200
+- 重排超时/报错 → 空 `anchor_indexes`，200
+- `ContentText` 不进入 `AnchorIndex`、API、日志
+- fake reranker 注入，不调用真实 LLM
+
+**前端命令：**
+
+```bash
+npm --prefix web run test:e2e -- e2e/anchor-index.spec.ts e2e/anchor-tags.spec.ts
+```
+
+**实际：** `13 passed`。重排为空时沿用既有 `used_keyword` 空态，无需改前端契约。
+
+**性能记录：**
+
+- fake reranker 路径的本地开销低于 1ms；真实耗时取决于模型供应商与网络。
+- 默认超时 2 秒，失败 fail-closed；日志记录 `stage=anchor_rerank`、`duration_ms`、`candidates`、`kept`。
+- 真实模型 p95 待部署环境测量；若超出预算，后续单独提案与 action 阶段并行，不在本 change 中改造 pipeline 并发。
 
 ## 8. 开屏与退场（ux-onboarding-and-exit）
 
@@ -242,9 +278,9 @@ npm --prefix web run test:e2e -- e2e/tone.spec.ts e2e/exit-screen.spec.ts
 ### 8.6 全量回归
 
 ```bash
-uv run pytest                          # 321 passed, 1 skipped
+uv run pytest                          # 346 passed, 1 skipped
 uv run ruff check src tests scripts    # All checks passed
-uv run mypy src/mirror_api             # no issues in 23 source files
+uv run mypy src/mirror_api             # no issues in 24 source files
 npm --prefix web run typecheck         # 通过
 npm --prefix web run build             # Compiled successfully
 npm --prefix web run test:e2e          # 52 passed

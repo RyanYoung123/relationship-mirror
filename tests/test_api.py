@@ -2,6 +2,8 @@
 
 from mirror_api.anchor_index import AnchorIndexService
 from mirror_api.cli_quota import DailyQuota
+from mirror_api.config import Settings
+from mirror_api.main import create_app
 from mirror_api.schemas import AnchorIndex
 from mirror_api.sessions import STOP_LOSS_MESSAGE
 from mirror_api.zhihu_cli import ZhihuCLIError
@@ -78,6 +80,19 @@ def test_analyze_returns_anchor_index_fields(
     assert "anchors" not in body
 
 
+def test_create_app_wires_reranker_by_default():
+    app = create_app(settings=Settings(_env_file=None), llm=FakeLLMClient())
+
+    assert getattr(app.state.anchor_index_service, "_reranker", None) is not None
+
+
+def test_create_app_can_disable_reranker():
+    settings = Settings(anchor_rerank_enabled=False, _env_file=None)
+    app = create_app(settings=settings, llm=FakeLLMClient())
+
+    assert getattr(app.state.anchor_index_service, "_reranker", None) is None
+
+
 def test_app_has_no_static_anchor_repository(client):
     assert not hasattr(client.app.state, "anchor_repo")
     assert hasattr(client.app.state, "anchor_index_service")
@@ -105,6 +120,78 @@ def test_anchor_lookup_failure_still_returns_200(client, fake_llm, queue_happy):
     assert body["anchor_keywords"] == ["不回消息"]
     assert body["used_keyword"] == "不回消息"
     assert body["anchor_indexes"] == []
+
+
+def _answer_payload() -> dict:
+    return {
+        "Data": {
+            "Items": [
+                {
+                    "Title": "伴侣冷暴力怎么办",
+                    "ContentText": "不应出现在响应里的摘要",
+                    "Url": "https://www.zhihu.com/answer/1",
+                    "AuthorName": "张三",
+                    "ContentType": "Answer",
+                }
+            ]
+        }
+    }
+
+
+class _StaticCLI:
+    def search(self, keyword: str, count: int | None = None):
+        return _answer_payload()
+
+
+class _DropAllReranker:
+    def rerank(self, facts, candidates):
+        return []
+
+
+class _FailingReranker:
+    def rerank(self, facts, candidates):
+        raise RuntimeError("机密标题 机密摘要")
+
+
+def test_rerank_drops_all_candidates_still_returns_200(
+    client, fake_llm, queue_happy
+):
+    client.app.state.anchor_index_service = AnchorIndexService(
+        cli=_StaticCLI(),
+        quota=DailyQuota(),
+        reranker=_DropAllReranker(),
+    )
+    queue_happy()
+
+    body = client.post(
+        "/api/analyses",
+        json={"facts": "我发了三条消息，对方没有回复", "thoughts": ""},
+    ).json()
+
+    assert body["status"] == "ok"
+    assert body["used_keyword"] == "不回消息"
+    assert body["anchor_indexes"] == []
+    assert "不应出现在响应里的摘要" not in str(body)
+
+
+def test_rerank_error_still_returns_200(client, fake_llm, queue_happy):
+    client.app.state.anchor_index_service = AnchorIndexService(
+        cli=_StaticCLI(),
+        quota=DailyQuota(),
+        reranker=_FailingReranker(),
+    )
+    queue_happy()
+
+    body = client.post(
+        "/api/analyses",
+        json={"facts": "我发了三条消息，对方没有回复", "thoughts": ""},
+    ).json()
+
+    assert body["status"] == "ok"
+    assert body["used_keyword"] == "不回消息"
+    assert body["anchor_indexes"] == []
+    assert "机密标题" not in str(body)
+    assert "机密摘要" not in str(body)
 
 
 def test_analyze_without_cookie_creates_session(client, fake_llm, queue_happy):

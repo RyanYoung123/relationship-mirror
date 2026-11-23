@@ -23,6 +23,8 @@
 | 输入事实 | `used_keyword` |
 | --- | --- |
 | 男朋友不回消息 | `男朋友 不回消息` |
+| 对象因为太忙而没回消息 | `对象 不回消息` |
+| 伴侣最近很敷衍 | `伴侣 敷衍` |
 | 同事抢了我的项目功劳 | `同事 抢功` |
 | 父母总是否定我、贬低我 | `父母 贬低` |
 
@@ -36,7 +38,21 @@
 | `question_title` | 问题标题 |
 | `answer_url` | 知乎回答链接，必须是 `http(s)` 且主机为 `zhihu.com` |
 
-`ContentText`、`Content`、`Summary`、HTML 正文、发布时间、赞同数、授权状态与咨询信息都不会进入 API 响应、日志或存储。清洗只保留 `ContentType == "Answer"`，最多 5 条，并跳过 Article、缺字段、非知乎链接与重复链接。真实 CLI 的作者字段是 `Data.Items[].AuthorName`。
+`ContentText` 只允许在内存中短暂用于语义重排，不进入 API 响应、日志或存储；`Content`、`Summary`、HTML 正文、发布时间、赞同数、授权状态与咨询信息同样不会暴露。清洗只保留 `ContentType == "Answer"`，最多 5 条，并跳过 Article、缺字段、非知乎链接与重复链接。真实 CLI 的作者字段是 `Data.Items[].AuthorName`。
+
+## 2.1 语义重排：表面匹配 vs 内核匹配
+
+CLI 返回候选后、生成 `anchor_indexes` 前，系统会做一次关系类型 + 冲突性质的双轴判断：
+
+| 维度 | 取值 |
+| --- | --- |
+| 关系类型 | `romantic`、`family`、`work`、`friend`、`stranger`、`unknown` |
+| 冲突性质 | `busy_neglect`、`misunderstanding`、`disinterest`、`control`、`betrayal`、`jealousy`、`boundary`、`avoidance`、`other` |
+
+- **表面匹配**：事件词相同，但关系类型或冲突性质不同，例如“伴侣忙碌不回消息”与“相亲对象厌烦不回消息”。必须丢弃。
+- **内核匹配**：关系类型与冲突性质都一致，事件措辞可以不同。才允许保留。
+- 任一维度为 `unknown`、判断不确定、重排超时或报错时，丢弃候选并返回空索引。
+- 用户仍然可以通过 `used_keyword` 直搜，不会看到错配锚点。
 
 ## 3. 配置
 
@@ -46,6 +62,8 @@
 | `ZHIHU_CLI_TIMEOUT_SECONDS` | `3` | 单次执行超时 |
 | `ZHIHU_CLI_DAILY_QUOTA` | `5000` | 每日调用上限，UTC 跨日重置 |
 | `ZHIHU_CLI_LIMIT` | `5` | `--count` 参数，范围 1–10；输出最多 5 条 |
+| `MIRROR_ANCHOR_RERANK_ENABLED` | `true` | 是否执行语义重排 |
+| `MIRROR_ANCHOR_RERANK_TIMEOUT_SECONDS` | `2` | 单次重排超时 |
 
 鉴权由 CLI 自己管理。应用不读取知乎 Access Secret，也不在 FastAPI 内直接发知乎 HTTP 请求。
 
@@ -59,8 +77,9 @@
 - 输出不是可解析 JSON
 - 每日配额耗尽
 - 结果缺少必要字段、不是 Answer 或链接不是知乎域名
+- 语义重排超时、LLM 报错或输出无法解析
 
-警告日志只包含错误类型、返回码与超时，不包含关键词、stdout、stderr 或正文。
+警告日志只包含错误类型、返回码与超时，不包含关键词、stdout、stderr、候选标题、`ContentText` 或正文。
 
 ## 5. 前端展示
 
@@ -74,13 +93,14 @@
 
 ```bash
 uv run pytest tests/test_keyword_extractor.py tests/test_zhihu_cli.py \
-  tests/test_cli_quota.py tests/test_anchor_index.py -q
+  tests/test_cli_quota.py tests/test_anchor_index.py \
+  tests/test_anchor_rerank.py tests/test_prompts.py -q
 npm --prefix web run test:e2e -- e2e/anchor-tags.spec.ts e2e/anchor-index.spec.ts
 ```
 
-- 后端覆盖：具体主体 + 行为映射、抽象词黑名单、argv/`shell=False`、超时、非 0 退出、每日配额、`AuthorName` / Answer-only 清洗、隐私日志。
+- 后端覆盖：具体主体 + 行为映射、抽象词黑名单、argv/`shell=False`、超时、非 0 退出、每日配额、`AuthorName` / Answer-only 清洗、双轴语义重排、重排超时 fail-closed、隐私日志。
 - 前端覆盖：标签映射、唯一出口、`used_keyword` 空态、`null` 无入口、Escape 关闭。
-- 真实召回用 `tests/test_zhihu_cli_live.py` 显式验证；默认跳过，`ZHIHU_CLI_LIVE=1` 时三个场景各消耗一次 CLI 调用。
+- 真实召回用 `tests/test_zhihu_cli_live.py` 显式验证；默认跳过，`ZHIHU_CLI_LIVE=1` 时三个场景各消耗一次 CLI 调用。语义重排测试使用 fake LLM，不调用真实模型。
 
 ## 7. 上线检查
 

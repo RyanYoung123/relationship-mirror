@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol
 
 import httpx
 from openai import APIStatusError, OpenAI, OpenAIError
 
 from mirror_api.config import Settings
 
-Stage = Literal["fact", "interpretation", "action"]
+Stage = Literal["fact", "interpretation", "action", "anchor_rerank"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -18,6 +18,7 @@ class LLMRequest:
     stage: Stage
     system: str
     user: str
+    timeout_seconds: float | None = None
 
 
 class LLMClient(Protocol):
@@ -135,15 +136,18 @@ class OpenAICompatibleClient:
                 base_url=self._settings.openai_base_url,
                 http_client=self._http_client,  # type: ignore[arg-type]
             )
-            response = client.chat.completions.create(
-                model=self._settings.openai_model,
-                messages=[
+            create_kwargs: dict[str, Any] = {
+                "model": self._settings.openai_model,
+                "messages": [
                     {"role": "system", "content": request.system},
                     {"role": "user", "content": request.user},
                 ],
-                response_format={"type": "json_object"},
-                temperature=0.2,
-            )
+                "response_format": {"type": "json_object"},
+                "temperature": 0.2,
+            }
+            if request.timeout_seconds is not None:
+                create_kwargs["timeout"] = request.timeout_seconds
+            response = client.chat.completions.create(**create_kwargs)
         except APIStatusError as exc:
             # Preserve the upstream status so 401/402/403/404 become
             # actionable, non-retryable messages instead of "please retry".

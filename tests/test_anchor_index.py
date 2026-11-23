@@ -1,11 +1,17 @@
 """Index sanitization and the anchor index service."""
 
 import logging
+from collections.abc import Sequence
 from typing import Any
 
 import pytest
 
-from mirror_api.anchor_index import AnchorIndexService, sanitize_results
+from mirror_api.anchor_index import (
+    AnchorCandidate,
+    AnchorIndexService,
+    parse_candidates,
+    sanitize_results,
+)
 from mirror_api.cli_quota import DailyQuota
 from mirror_api.schemas import AnchorIndex, Fact, Perspective
 from mirror_api.zhihu_cli import ZhihuCLIError
@@ -100,6 +106,74 @@ def test_strips_html_entities_and_collapses_whitespace():
 
     assert index.author_name == AUTHOR
     assert index.question_title == "伴侣 冷暴力 怎么办"
+
+
+def test_parse_candidates_keeps_content_text_for_rerank():
+    raw = {
+        "Code": 0,
+        "Data": {
+            "Items": [
+                {
+                    "Title": "伴侣冷暴力怎么办",
+                    "ContentText": "工作太忙，几天没回消息，但并不是不在乎。",
+                    "Url": URL,
+                    "AuthorName": "张三",
+                    "ContentType": "Answer",
+                },
+                {
+                    "Title": "相亲对象不回消息",
+                    "ContentText": "对方觉得我太烦。",
+                    "Url": URL + "/article",
+                    "AuthorName": "李四",
+                    "ContentType": "Article",
+                },
+            ]
+        },
+    }
+
+    candidates = parse_candidates(raw)
+
+    assert candidates == [
+        AnchorCandidate(
+            id=0,
+            author_name="张三",
+            question_title="伴侣冷暴力怎么办",
+            content_text="工作太忙，几天没回消息，但并不是不在乎。",
+            answer_url=URL,
+            content_type="Answer",
+        )
+    ]
+
+
+def test_parse_candidates_truncates_rerank_text():
+    raw = {
+        "Data": {
+            "Items": [
+                {
+                    "Title": "题" * 300,
+                    "ContentText": "文" * 600,
+                    "Url": URL,
+                    "AuthorName": "张三",
+                    "ContentType": "Answer",
+                }
+            ]
+        }
+    }
+
+    candidate = parse_candidates(raw)[0]
+
+    assert len(candidate.question_title) == 200
+    assert len(candidate.content_text) == 500
+
+
+def test_sanitize_results_does_not_expose_content_text():
+    indexes = sanitize_results([item()])
+
+    assert indexes[0].model_dump() == {
+        "author_name": AUTHOR,
+        "question_title": TITLE,
+        "answer_url": URL,
+    }
 
 
 def test_parses_real_cli_data_items_author_name():
@@ -198,8 +272,40 @@ class AllowingQuota:
         return self.allowed
 
 
-def service(cli: FakeCLI, quota: Any | None = None) -> AnchorIndexService:
-    return AnchorIndexService(cli=cli, quota=quota or AllowingQuota())
+class FakeReranker:
+    def __init__(
+        self,
+        keep_ids: set[int] | None = None,
+        error: Exception | None = None,
+    ) -> None:
+        self.keep_ids = keep_ids
+        self.error = error
+        self.calls: list[tuple[list[Fact], list[AnchorCandidate]]] = []
+
+    def rerank(
+        self,
+        facts: Sequence[Fact],
+        candidates: Sequence[AnchorCandidate],
+    ) -> list[AnchorCandidate]:
+        self.calls.append((list(facts), list(candidates)))
+        if self.error is not None:
+            raise self.error
+        keep = self.keep_ids
+        if keep is None:
+            return list(candidates)
+        return [candidate for candidate in candidates if candidate.id in keep]
+
+
+def service(
+    cli: FakeCLI,
+    quota: Any | None = None,
+    reranker: FakeReranker | None = None,
+) -> AnchorIndexService:
+    return AnchorIndexService(
+        cli=cli,
+        quota=quota or AllowingQuota(),
+        reranker=reranker,
+    )
 
 
 def test_service_returns_keywords_used_keyword_and_indexes():
@@ -252,6 +358,59 @@ def test_service_absorbs_cli_errors_without_leaking_content(caplog):
     assert "SECRET" not in caplog.text
     assert "Summary" not in caplog.text
     assert "Content" not in caplog.text
+
+
+def test_service_applies_reranker_and_hides_content_text():
+    cli = FakeCLI(
+        payload=[
+            item(),
+            item(answer_url=URL + "?second", author_name="李四"),
+        ]
+    )
+    reranker = FakeReranker(keep_ids={0})
+
+    result = service(cli, reranker=reranker).build(
+        [fact("对象因为太忙而没回消息")], []
+    )
+
+    assert result.keywords == ["对象 不回消息"]
+    assert result.used_keyword == "对象 不回消息"
+    assert len(result.indexes) == 1
+    assert result.indexes[0].author_name == AUTHOR
+    assert set(result.indexes[0].model_dump()) == {
+        "author_name",
+        "question_title",
+        "answer_url",
+    }
+    assert reranker.calls[0][1][0].content_text == "不应出现"
+
+
+def test_service_reranker_can_drop_all_candidates():
+    cli = FakeCLI()
+    reranker = FakeReranker(keep_ids=set())
+
+    result = service(cli, reranker=reranker).build(
+        [fact("对象因为太忙而没回消息")], []
+    )
+
+    assert result.used_keyword == "对象 不回消息"
+    assert result.indexes == []
+
+
+def test_service_reranker_error_fails_closed_without_leaking(caplog):
+    cli = FakeCLI()
+    reranker = FakeReranker(error=RuntimeError("机密标题 机密摘要"))
+
+    with caplog.at_level(logging.WARNING, logger="mirror_api.anchor_index"):
+        result = service(cli, reranker=reranker).build(
+            [fact("对象因为太忙而没回消息")], []
+        )
+
+    assert result.used_keyword == "对象 不回消息"
+    assert result.indexes == []
+    assert "anchor rerank unavailable" in caplog.text
+    assert "机密标题" not in caplog.text
+    assert "机密摘要" not in caplog.text
 
 
 def test_service_counts_failed_attempt_against_quota():

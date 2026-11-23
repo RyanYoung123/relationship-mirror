@@ -119,8 +119,9 @@ ZHIHU_CLI_DAILY_QUOTA=5000
 ZHIHU_CLI_LIMIT=5
 ```
 
-- 只保留 `ContentType == "Answer"` 的 `author_name`、`question_title`、`answer_url`；Article、`ContentText`、`Summary` 与任何正文都会被丢弃。
-- `used_keyword` 是实际传给 `--query` 的词；没有具体词或配额耗尽、未调用 CLI 时为 `null`，前端不伪造搜索入口。
+- 只保留 `ContentType == "Answer"` 的候选，再做一次关系类型 + 冲突性质的双轴语义重排；只有内核匹配的候选进入 `anchor_indexes`。
+- `ContentText` 只在内存中用于重排，不返回前端、不写日志、不持久化；Article 与长正文会被丢弃。
+- `used_keyword` 是实际传给 `--query` 的词；没有具体词或配额耗尽、未调用 CLI 时为 `null`，前端不伪造搜索入口。重排超时/失败时返回空索引，分析仍为 200。
 - 每日调用默认上限 5000，单次超时 3 秒。
 - CLI 缺失、非 0 退出、超时、输出不可解析或配额耗尽时，返回空索引，分析仍为 200；`used_keyword` 非空时显示直搜文案，`null` 时只显示主句。
 - 鉴权由 CLI 自己管理，应用不读取知乎 Access Secret。详见 [`docs/zhihu-api.md`](docs/zhihu-api.md) 与 [`docs/anchors.md`](docs/anchors.md)。

@@ -131,7 +131,7 @@ Content-Type: application/json
 }
 ```
 
-`anchor_keywords` 是后端派生的具体场景词，供前端生成标签；`used_keyword` 是实际传给 CLI `--query` 的字符串，未执行 CLI（没有具体词或配额耗尽）时为 `null`。`anchor_indexes` 只包含 `author_name`、`question_title`、`answer_url` 三个字段，最多 5 条，且只保留 `ContentType == "Answer"` 的结果。CLI 失败、超时或配额耗尽时为空数组，不影响分析响应。
+`anchor_keywords` 是后端派生的具体场景词，供前端生成标签；`used_keyword` 是实际传给 CLI `--query` 的字符串，未执行 CLI（没有具体词或配额耗尽）时为 `null`。`anchor_indexes` 只包含 `author_name`、`question_title`、`answer_url` 三个字段，最多 5 条，且只保留 `ContentType == "Answer"` 且通过关系/冲突双轴语义重排的结果。CLI 失败、重排超时或配额耗尽时为空数组，不影响分析响应。
 
 成功响应会设置 `Set-Cookie: mirror_session=...; HttpOnly; SameSite=Lax; Max-Age=1800`。Cookie 只保存会话 ID；服务端内存中只有文本指纹、上一轮行动和时间戳，不保存原始输入或分析结果。
 
@@ -209,6 +209,8 @@ Content-Type: application/json
 | `ZHIHU_CLI_TIMEOUT_SECONDS` | `3` | CLI 单次执行超时 |
 | `ZHIHU_CLI_DAILY_QUOTA` | `5000` | 每日调用上限 |
 | `ZHIHU_CLI_LIMIT` | `5` | CLI `--count` 参数，1–10 |
+| `MIRROR_ANCHOR_RERANK_ENABLED` | `true` | 是否执行语义重排 |
+| `MIRROR_ANCHOR_RERANK_TIMEOUT_SECONDS` | `2` | 语义重排超时 |
 
 ## 6. curl 示例
 

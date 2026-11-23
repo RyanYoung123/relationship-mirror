@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from mirror_api.anchor_index import AnchorIndexService
+from mirror_api.anchor_rerank import LLMAnchorReranker
 from mirror_api.api import analyses, health, intake
 from mirror_api.cli_quota import DailyQuota
 from mirror_api.config import Settings
@@ -30,6 +31,12 @@ def create_app(
     app = FastAPI(title="照见 Mirror", version="0.1.0")
     app.state.settings = settings
     app.state.llm = llm or OpenAICompatibleClient(settings)
+    reranker = None
+    if settings.anchor_rerank_enabled:
+        reranker = LLMAnchorReranker(
+            app.state.llm,
+            timeout_seconds=settings.anchor_rerank_timeout_seconds,
+        )
     app.state.anchor_index_service = anchor_index_service or AnchorIndexService(
         cli=ZhihuCLIClient(
             executable=settings.zhihu_cli_command or None,
@@ -37,6 +44,7 @@ def create_app(
             count=settings.zhihu_cli_limit,
         ),
         quota=DailyQuota(limit=settings.zhihu_cli_daily_quota),
+        reranker=reranker,
     )
     app.state.session_store = session_store or SessionStore(
         ttl_seconds=settings.session_ttl_seconds,

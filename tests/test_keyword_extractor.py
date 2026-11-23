@@ -50,6 +50,25 @@ def test_extracts_boyfriend_no_reply():
     assert keywords == ["男朋友 不回消息"]
 
 
+def test_object_busy_no_reply_preserves_subject():
+    keywords = extract_keywords(
+        [fact("对象因为太忙而没回消息")],
+        [perspective([])],
+    )
+
+    assert keywords == ["对象 不回消息"]
+
+
+def test_partner_dismissive():
+    assert extract_keywords([fact("伴侣最近很敷衍")], []) == ["伴侣 敷衍"]
+
+
+def test_boyfriend_missed_reply_colloquial_term():
+    assert extract_keywords([fact("男朋友没回消息")], []) == [
+        "男朋友 不回消息"
+    ]
+
+
 def test_preserves_subject_for_leader():
     assert extract_keywords([fact("领导在会上否定了我")], []) == ["领导 否定"]
 

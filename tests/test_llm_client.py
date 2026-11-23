@@ -1,6 +1,7 @@
 """Tests for the real OpenAI-compatible client."""
 
 import json
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -39,6 +40,37 @@ def test_complete_sends_one_system_and_one_user_message():
     assert body["messages"][1]["content"] == "U"
     assert body["model"] == "m"
     assert body["response_format"] == {"type": "json_object"}
+
+
+def test_complete_passes_per_request_timeout(monkeypatch):
+    captured: dict[str, object] = {}
+
+    class FakeCompletions:
+        def create(self, **kwargs):
+            captured.update(kwargs)
+            return SimpleNamespace(
+                choices=[
+                    SimpleNamespace(message=SimpleNamespace(content='{"ok": true}'))
+                ]
+            )
+
+    class FakeOpenAI:
+        def __init__(self, *args, **kwargs):
+            self.chat = SimpleNamespace(completions=FakeCompletions())
+
+    monkeypatch.setattr("mirror_api.llm.OpenAI", FakeOpenAI)
+
+    client = OpenAICompatibleClient(settings())
+    client.complete(
+        LLMRequest(
+            stage="anchor_rerank",
+            system="S",
+            user="U",
+            timeout_seconds=2.0,
+        )
+    )
+
+    assert captured["timeout"] == 2.0
 
 
 def test_missing_api_key_fails_on_call_not_construction():
@@ -117,6 +149,16 @@ def test_similarity_threshold_reads_env(monkeypatch):
     monkeypatch.setenv("MIRROR_SESSION_SIMILARITY_THRESHOLD", "0.5")
 
     assert Settings(_env_file=None).session_similarity_threshold == 0.5
+
+
+def test_anchor_rerank_settings_read_env(monkeypatch):
+    monkeypatch.setenv("MIRROR_ANCHOR_RERANK_ENABLED", "false")
+    monkeypatch.setenv("MIRROR_ANCHOR_RERANK_TIMEOUT_SECONDS", "1.5")
+
+    settings = Settings(_env_file=None)
+
+    assert settings.anchor_rerank_enabled is False
+    assert settings.anchor_rerank_timeout_seconds == 1.5
 
 
 def test_zhihu_cli_settings_read_env(monkeypatch):

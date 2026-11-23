@@ -26,6 +26,8 @@ C:\Users\luffy\AppData\Local\ZhihuCLI\current\zhihu-cli.exe search zhihu --query
 | `ZHIHU_CLI_TIMEOUT_SECONDS` | `3` | 单次执行超时 |
 | `ZHIHU_CLI_DAILY_QUOTA` | `5000` | 每日调用上限，UTC 跨日重置 |
 | `ZHIHU_CLI_LIMIT` | `5` | 结果数量，1–10 |
+| `MIRROR_ANCHOR_RERANK_ENABLED` | `true` | 是否执行语义重排 |
+| `MIRROR_ANCHOR_RERANK_TIMEOUT_SECONDS` | `2` | 单次重排超时 |
 
 `.env.example` 只提供占位配置。鉴权由 CLI 自己管理，**不要把 Access Secret 写入仓库**。
 
@@ -33,10 +35,11 @@ C:\Users\luffy\AppData\Local\ZhihuCLI\current\zhihu-cli.exe search zhihu --query
 
 1. 分析流水线完成三次模型调用后，从事实中提取 1–3 个具体的主体 + 行为词。
 2. 只取第一个词作为 `used_keyword` 执行一次 CLI，避免一次分析消耗多次额度。
-3. 清洗结果，只保留 `ContentType == "Answer"` 的 `author_name`、`question_title`、`answer_url`。
-4. 将 `anchor_keywords`、`used_keyword` 与 `anchor_indexes` 放入分析响应。
+3. 解析 `ContentType == "Answer"` 的候选，保留 `Title` / `ContentText` 供内部重排。
+4. 执行一次批量语义重排，只保留关系类型和冲突性质都匹配的候选。
+5. 将 `anchor_keywords`、`used_keyword` 与 `anchor_indexes` 放入分析响应。
 
-没有具体关键词或配额耗尽时不调用 CLI，`used_keyword = null`；CLI 失败时若已经发送过查询，`used_keyword` 仍保留实际词。
+没有具体关键词或配额耗尽时不调用 CLI，`used_keyword = null`；CLI 失败时若已经发送过查询，`used_keyword` 仍保留实际词。语义重排失败或超时时，`anchor_indexes` 为空，分析仍返回 200。
 
 ## 4. 输出清洗
 
@@ -46,7 +49,7 @@ CLI 的 stdout 约定为 UTF-8 JSON，真实搜索响应形如 `Data.Items[]`。
 - `question_title`：取 `Title` / `question_title`；去 HTML、压缩空白、截断 200 字符。
 - `answer_url`：取 `Url` / `answer_url`；必须是 `http(s)` 且主机为 `zhihu.com`。
 
-只保留 `ContentType == "Answer"`（大小写不敏感）；Article 与缺少 `ContentType` 的条目跳过。以下内容会被丢弃，绝不进入 API 响应、日志或存储：
+只保留 `ContentType == "Answer"`（大小写不敏感）；Article 与缺少 `ContentType` 的条目跳过。`Title` / `ContentText` 只允许在内存中供语义重排使用，重排完成后立即丢弃。以下内容绝不进入 API 响应、日志或存储：
 
 - `ContentText`
 - `Content`
@@ -55,6 +58,10 @@ CLI 的 stdout 约定为 UTF-8 JSON，真实搜索响应形如 `Data.Items[]`。
 - 任何连续原文片段
 
 最多保留 5 条，跳过缺字段、非知乎链接与重复链接。
+
+### 4.1 语义重排
+
+候选会按关系类型与冲突性质做双轴判断，只有两者都匹配才保留。重排使用一次批量 LLM 调用，默认 2 秒超时；失败、超时或不确定时返回空索引。固定枚举与“表面匹配 / 内核匹配”定义见 [`anchors.md`](anchors.md)。
 
 ## 5. 失败与降级
 
@@ -72,14 +79,16 @@ CLI 的 stdout 约定为 UTF-8 JSON，真实搜索响应形如 `Data.Items[]`。
 ## 6. 隐私
 
 - 只向 CLI 发送具体的主体 + 行为词，不发送原始 `facts` / `thoughts`。
-- 不持久化 CLI 输出，不缓存搜索结果。
+- 语义重排只发送已清洗 facts 与候选 `Title` / `ContentText`，不发送原始 `thoughts`。
+- 不持久化 CLI 输出，不缓存搜索结果；重排完成后立即丢弃候选摘要。
 - 日志不记录关键词、stdout、stderr、`ContentText`、`Summary` 或 `Content`。
 - 前端不嵌入知乎内容，只在用户点击时打开原帖或搜索页。
 
 ## 7. 验证
 
 ```bash
-uv run pytest tests/test_zhihu_cli.py tests/test_cli_quota.py tests/test_anchor_index.py -q
+uv run pytest tests/test_zhihu_cli.py tests/test_cli_quota.py \
+  tests/test_anchor_index.py tests/test_anchor_rerank.py -q
 ```
 
 真实召回验收：

@@ -18,17 +18,26 @@ from urllib.parse import urlsplit
 from mirror_api.keyword_extractor import extract_keywords
 from mirror_api.schemas import AnchorIndex, Fact, Perspective
 
-__all__ = ["MAX_INDEXES", "AnchorIndexResult", "AnchorIndexService", "sanitize_results"]
+__all__ = [
+    "MAX_INDEXES",
+    "AnchorCandidate",
+    "AnchorIndexResult",
+    "AnchorIndexService",
+    "parse_candidates",
+    "sanitize_results",
+]
 
 MAX_INDEXES = 5
 MAX_AUTHOR_CHARS = 64
 MAX_TITLE_CHARS = 200
+MAX_CONTENT_CHARS = 500
 
 _ENVELOPE_KEYS = ("items", "data", "results", "answers")
 _AUTHOR_KEYS = ("AuthorName", "author_name", "Author.Name", "author.name", "author")
 _TITLE_KEYS = ("question_title", "Title", "title", "question.title")
 _URL_KEYS = ("answer_url", "Url", "url", "link")
 _CONTENT_TYPE_KEYS = ("ContentType", "content_type")
+_CONTENT_TEXT_KEYS = ("ContentText", "content_text", "Summary", "summary")
 _HTML_TAG = re.compile(r"<[^>]*>")
 _WHITESPACE = re.compile(r"\s+")
 
@@ -41,6 +50,14 @@ class SearchClient(Protocol):
 
 class Quota(Protocol):
     def try_acquire(self) -> bool: ...
+
+
+class CandidateReranker(Protocol):
+    def rerank(
+        self,
+        facts: Sequence[Fact],
+        candidates: Sequence[AnchorCandidate],
+    ) -> list[AnchorCandidate]: ...
 
 
 def _lookup(mapping: Any, path: str) -> Any:
@@ -139,13 +156,23 @@ def _is_answer(entry: dict[Any, Any]) -> bool:
     return isinstance(content_type, str) and content_type.strip().lower() == "answer"
 
 
-def sanitize_results(raw: Any, *, limit: int = MAX_INDEXES) -> list[AnchorIndex]:
-    """Return at most five unique indexes with only the public three fields."""
+@dataclass(frozen=True, slots=True)
+class AnchorCandidate:
+    id: int
+    author_name: str
+    question_title: str
+    content_text: str
+    answer_url: str
+    content_type: str
+
+
+def parse_candidates(raw: Any, *, limit: int = MAX_INDEXES) -> list[AnchorCandidate]:
+    """Parse Answer candidates, retaining short text only for internal rerank."""
     max_items = min(max(limit, 0), MAX_INDEXES)
     if max_items == 0:
         return []
 
-    indexes: list[AnchorIndex] = []
+    candidates: list[AnchorCandidate] = []
     seen_urls: set[str] = set()
 
     for entry in _extract_items(raw):
@@ -154,6 +181,7 @@ def sanitize_results(raw: Any, *, limit: int = MAX_INDEXES) -> list[AnchorIndex]
 
         author_name = _clean(_first(entry, _AUTHOR_KEYS), limit=MAX_AUTHOR_CHARS)
         question_title = _clean(_first(entry, _TITLE_KEYS), limit=MAX_TITLE_CHARS)
+        content_text = _clean(_first(entry, _CONTENT_TEXT_KEYS), limit=MAX_CONTENT_CHARS)
         answer_url = _safe_url(_first(entry, _URL_KEYS))
 
         if not author_name or not question_title or not answer_url:
@@ -162,18 +190,33 @@ def sanitize_results(raw: Any, *, limit: int = MAX_INDEXES) -> list[AnchorIndex]
             continue
 
         seen_urls.add(answer_url)
-        indexes.append(
-            AnchorIndex(
+        candidates.append(
+            AnchorCandidate(
+                id=len(candidates),
                 author_name=author_name,
                 question_title=question_title,
+                content_text=content_text,
                 answer_url=answer_url,
+                content_type=_as_text(_first(entry, _CONTENT_TYPE_KEYS)) or "Answer",
             )
         )
 
-        if len(indexes) >= max_items:
+        if len(candidates) >= max_items:
             break
 
-    return indexes
+    return candidates
+
+
+def sanitize_results(raw: Any, *, limit: int = MAX_INDEXES) -> list[AnchorIndex]:
+    """Return at most five unique indexes with only the public three fields."""
+    return [
+        AnchorIndex(
+            author_name=candidate.author_name,
+            question_title=candidate.question_title,
+            answer_url=candidate.answer_url,
+        )
+        for candidate in parse_candidates(raw, limit=limit)
+    ]
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,11 +236,13 @@ class AnchorIndexService:
         quota: Quota,
         count: int = MAX_INDEXES,
         limit: int = MAX_INDEXES,
+        reranker: CandidateReranker | None = None,
     ) -> None:
         self._cli = cli
         self._quota = quota
         self._count = count
         self._limit = limit
+        self._reranker = reranker
 
     def build(
         self,
@@ -214,11 +259,7 @@ class AnchorIndexService:
         used_keyword = keywords[0]
         try:
             raw = self._cli.search(used_keyword, count=self._count)
-            return AnchorIndexResult(
-                keywords=keywords,
-                used_keyword=used_keyword,
-                indexes=sanitize_results(raw, limit=self._limit),
-            )
+            candidates = parse_candidates(raw, limit=self._limit)
         except Exception as exc:  # noqa: BLE001 - anchors must never block analysis
             logger.warning(
                 "zhihu cli anchor search unavailable: %s",
@@ -229,3 +270,30 @@ class AnchorIndexService:
                 used_keyword=used_keyword,
                 indexes=[],
             )
+
+        if self._reranker is not None and candidates:
+            try:
+                candidates = self._reranker.rerank(facts, candidates)
+            except Exception as exc:  # noqa: BLE001 - rerank must never block analysis
+                logger.warning(
+                    "anchor rerank unavailable: %s",
+                    type(exc).__name__,
+                )
+                return AnchorIndexResult(
+                    keywords=keywords,
+                    used_keyword=used_keyword,
+                    indexes=[],
+                )
+
+        return AnchorIndexResult(
+            keywords=keywords,
+            used_keyword=used_keyword,
+            indexes=[
+                AnchorIndex(
+                    author_name=candidate.author_name,
+                    question_title=candidate.question_title,
+                    answer_url=candidate.answer_url,
+                )
+                for candidate in candidates[: self._limit]
+            ],
+        )

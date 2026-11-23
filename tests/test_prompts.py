@@ -5,9 +5,11 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
+from mirror_api.anchor_index import AnchorCandidate
 from mirror_api.llm import LLMRequest
 from mirror_api.prompts import (
     build_action_request,
+    build_anchor_rerank_request,
     build_fact_request,
     build_interpretation_request,
 )
@@ -92,6 +94,41 @@ def test_user_payload_is_json():
         [Fact(id="E-001", fact="对方未回复")], "我很难受"
     )
     assert json.loads(req.user)["thoughts"] == "我很难受"
+
+
+def test_anchor_rerank_request_contains_facts_and_candidates_without_thoughts():
+    candidates = [
+        AnchorCandidate(
+            id=0,
+            author_name="张三",
+            question_title="伴侣忙碌没回消息",
+            content_text="工作太忙，几天没回消息。",
+            answer_url="https://www.zhihu.com/answer/1",
+            content_type="Answer",
+        )
+    ]
+
+    req = build_anchor_rerank_request(
+        [Fact(id="E-001", fact="对象因为太忙而没回消息")],
+        candidates,
+        timeout_seconds=2.0,
+    )
+    payload = json.loads(req.user)
+
+    assert req.stage == "anchor_rerank"
+    assert req.timeout_seconds == 2.0
+    assert payload["facts"] == [
+        {"id": "E-001", "fact": "对象因为太忙而没回消息"}
+    ]
+    assert payload["candidates"] == [
+        {
+            "id": 0,
+            "title": "伴侣忙碌没回消息",
+            "content_text": "工作太忙，几天没回消息。",
+        }
+    ]
+    assert "thoughts" not in req.user
+    assert "answer_url" not in req.user
 
 
 def test_llm_request_is_frozen():
