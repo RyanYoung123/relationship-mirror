@@ -6,7 +6,7 @@
 
 | 命令 | 结果 |
 | --- | --- |
-| `uv run pytest` | `346 passed, 1 skipped in 1.78s` |
+| `uv run pytest` | `347 passed, 1 skipped in 1.80s` |
 | `uv run ruff check src tests scripts` | `All checks passed!` |
 | `uv run mypy src/mirror_api` | `Success: no issues found in 24 source files` |
 | `npm --prefix web run typecheck` | 无输出（通过） |
@@ -153,7 +153,7 @@ zhihu-cli.exe search zhihu --query 冷暴力 --count 5
 ### 7.4 全量回归
 
 ```bash
-uv run pytest                          # 346 passed, 1 skipped
+uv run pytest                          # 347 passed, 1 skipped
 uv run ruff check src tests scripts    # All checks passed
 uv run mypy src/mirror_api             # no issues in 24 source files
 npm --prefix web run typecheck         # 通过
@@ -232,7 +232,7 @@ npm --prefix web run test:e2e -- e2e/anchor-index.spec.ts e2e/anchor-tags.spec.t
 **性能记录：**
 
 - fake reranker 路径的本地开销低于 1ms；真实耗时取决于模型供应商与网络。
-- 默认超时 2 秒，失败 fail-closed；日志记录 `stage=anchor_rerank`、`duration_ms`、`candidates`、`kept`。
+- 默认超时 5 秒，失败 fail-closed；日志记录 `stage=anchor_rerank`、`duration_ms`、`candidates`、`kept`。
 - 真实模型 p95 待部署环境测量；若超出预算，后续单独提案与 action 阶段并行，不在本 change 中改造 pipeline 并发。
 
 ## 8. 开屏与退场（ux-onboarding-and-exit）
@@ -278,7 +278,7 @@ npm --prefix web run test:e2e -- e2e/tone.spec.ts e2e/exit-screen.spec.ts
 ### 8.6 全量回归
 
 ```bash
-uv run pytest                          # 346 passed, 1 skipped
+uv run pytest                          # 347 passed, 1 skipped
 uv run ruff check src tests scripts    # All checks passed
 uv run mypy src/mirror_api             # no issues in 24 source files
 npm --prefix web run typecheck         # 通过

@@ -66,11 +66,11 @@ def test_complete_passes_per_request_timeout(monkeypatch):
             stage="anchor_rerank",
             system="S",
             user="U",
-            timeout_seconds=2.0,
+            timeout_seconds=5.0,
         )
     )
 
-    assert captured["timeout"] == 2.0
+    assert captured["timeout"] == 5.0
 
 
 def test_missing_api_key_fails_on_call_not_construction():
@@ -149,6 +149,12 @@ def test_similarity_threshold_reads_env(monkeypatch):
     monkeypatch.setenv("MIRROR_SESSION_SIMILARITY_THRESHOLD", "0.5")
 
     assert Settings(_env_file=None).session_similarity_threshold == 0.5
+
+
+def test_anchor_rerank_default_timeout(monkeypatch):
+    monkeypatch.delenv("MIRROR_ANCHOR_RERANK_TIMEOUT_SECONDS", raising=False)
+
+    assert Settings(_env_file=None).anchor_rerank_timeout_seconds == 5.0
 
 
 def test_anchor_rerank_settings_read_env(monkeypatch):

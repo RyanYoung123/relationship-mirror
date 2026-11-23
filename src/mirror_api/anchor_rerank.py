@@ -79,7 +79,7 @@ class LLMAnchorReranker:
         self,
         llm: LLMClient,
         *,
-        timeout_seconds: float = 2.0,
+        timeout_seconds: float = 5.0,
         max_candidates: int = 5,
     ) -> None:
         self._llm = llm

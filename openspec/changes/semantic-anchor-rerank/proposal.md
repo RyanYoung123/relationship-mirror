@@ -34,5 +34,5 @@
 - 测试：新增 `tests/test_anchor_rerank.py`，扩展 `test_keyword_extractor.py`、`test_anchor_index.py`、`test_api.py`。
 - 配置：`MIRROR_ANCHOR_RERANK_ENABLED`、`MIRROR_ANCHOR_RERANK_TIMEOUT_SECONDS`。
 - 外部依赖：复用现有 OpenAI 兼容 LLM 客户端，不新增库。
-- 性能：每次分析最多增加一次批量 LLM 调用；默认 2 秒超时，失败返回空索引。
+- 性能：每次分析最多增加一次批量 LLM 调用；默认 5 秒超时，失败返回空索引。
 - 隐私：候选标题与摘要会发送给配置的模型供应商，仅用于重排；不持久化、不记录、不返回前端。

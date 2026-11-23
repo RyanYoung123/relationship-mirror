@@ -111,12 +111,12 @@ def test_anchor_rerank_request_contains_facts_and_candidates_without_thoughts():
     req = build_anchor_rerank_request(
         [Fact(id="E-001", fact="对象因为太忙而没回消息")],
         candidates,
-        timeout_seconds=2.0,
+        timeout_seconds=5.0,
     )
     payload = json.loads(req.user)
 
     assert req.stage == "anchor_rerank"
-    assert req.timeout_seconds == 2.0
+    assert req.timeout_seconds == 5.0
     assert payload["facts"] == [
         {"id": "E-001", "fact": "对象因为太忙而没回消息"}
     ]

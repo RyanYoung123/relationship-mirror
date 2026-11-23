@@ -63,7 +63,7 @@ CLI 返回候选后、生成 `anchor_indexes` 前，系统会做一次关系类�
 | `ZHIHU_CLI_DAILY_QUOTA` | `5000` | 每日调用上限，UTC 跨日重置 |
 | `ZHIHU_CLI_LIMIT` | `5` | `--count` 参数，范围 1–10；输出最多 5 条 |
 | `MIRROR_ANCHOR_RERANK_ENABLED` | `true` | 是否执行语义重排 |
-| `MIRROR_ANCHOR_RERANK_TIMEOUT_SECONDS` | `2` | 单次重排超时 |
+| `MIRROR_ANCHOR_RERANK_TIMEOUT_SECONDS` | `5` | 单次重排超时 |
 
 鉴权由 CLI 自己管理。应用不读取知乎 Access Secret，也不在 FastAPI 内直接发知乎 HTTP 请求。
 

@@ -24,8 +24,8 @@
 ## 4. 服务接线、配置与 API
 
 - [x] 4.1 修改 `AnchorIndexService`：解析候选后调用注入的 reranker，只把保留候选投影为 `AnchorIndex`；reranker 抛错/超时返回空索引，保留 `used_keyword`；验证：`uv run pytest tests/test_anchor_index.py -q -k "rerank or service"` 通过。
-- [x] 4.2 在 `config.py` 增加 `anchor_rerank_enabled: bool = True` 与 `anchor_rerank_timeout_seconds: float = 2.0`；在 `create_app` 中按配置构造 `LLMAnchorReranker` 并注入；验证：`uv run pytest tests/test_llm_client.py tests/test_api.py -q -k "rerank or config"` 通过。
-- [x] 4.3 更新 `.env.example`，增加 `MIRROR_ANCHOR_RERANK_ENABLED=true` 与 `MIRROR_ANCHOR_RERANK_TIMEOUT_SECONDS=2`；验证：配置项与 `config.py` 一致。
+- [x] 4.2 在 `config.py` 增加 `anchor_rerank_enabled: bool = True` 与 `anchor_rerank_timeout_seconds: float = 5.0`；在 `create_app` 中按配置构造 `LLMAnchorReranker` 并注入；验证：`uv run pytest tests/test_llm_client.py tests/test_api.py -q -k "rerank or config"` 通过。
+- [x] 4.3 更新 `.env.example`，增加 `MIRROR_ANCHOR_RERANK_ENABLED=true` 与 `MIRROR_ANCHOR_RERANK_TIMEOUT_SECONDS=5`；验证：配置项与 `config.py` 一致。
 - [x] 4.4 更新 `docs/api.md` 的配置表与响应说明：`anchor_indexes` 可能因重排为空，`used_keyword` 语义不变；验证：文档与 API 测试一致。
 - [x] 4.5 增加 API 测试：CLI 有候选但 reranker 全部丢弃时，响应 200、`anchor_indexes=[]`、`used_keyword` 保留；reranker 报错时同样降级；验证：`uv run pytest tests/test_api.py -q -k "rerank or anchor"` 通过。
 

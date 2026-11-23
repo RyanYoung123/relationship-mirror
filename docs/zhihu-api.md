@@ -27,7 +27,7 @@ C:\Users\luffy\AppData\Local\ZhihuCLI\current\zhihu-cli.exe search zhihu --query
 | `ZHIHU_CLI_DAILY_QUOTA` | `5000` | 每日调用上限，UTC 跨日重置 |
 | `ZHIHU_CLI_LIMIT` | `5` | 结果数量，1–10 |
 | `MIRROR_ANCHOR_RERANK_ENABLED` | `true` | 是否执行语义重排 |
-| `MIRROR_ANCHOR_RERANK_TIMEOUT_SECONDS` | `2` | 单次重排超时 |
+| `MIRROR_ANCHOR_RERANK_TIMEOUT_SECONDS` | `5` | 单次重排超时 |
 
 `.env.example` 只提供占位配置。鉴权由 CLI 自己管理，**不要把 Access Secret 写入仓库**。
 
@@ -61,7 +61,7 @@ CLI 的 stdout 约定为 UTF-8 JSON，真实搜索响应形如 `Data.Items[]`。
 
 ### 4.1 语义重排
 
-候选会按关系类型与冲突性质做双轴判断，只有两者都匹配才保留。重排使用一次批量 LLM 调用，默认 2 秒超时；失败、超时或不确定时返回空索引。固定枚举与“表面匹配 / 内核匹配”定义见 [`anchors.md`](anchors.md)。
+候选会按关系类型与冲突性质做双轴判断，只有两者都匹配才保留。重排使用一次批量 LLM 调用，默认 5 秒超时；失败、超时或不确定时返回空索引。固定枚举与“表面匹配 / 内核匹配”定义见 [`anchors.md`](anchors.md)。
 
 ## 5. 失败与降级
 

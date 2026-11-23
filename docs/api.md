@@ -210,7 +210,7 @@ Content-Type: application/json
 | `ZHIHU_CLI_DAILY_QUOTA` | `5000` | 每日调用上限 |
 | `ZHIHU_CLI_LIMIT` | `5` | CLI `--count` 参数，1–10 |
 | `MIRROR_ANCHOR_RERANK_ENABLED` | `true` | 是否执行语义重排 |
-| `MIRROR_ANCHOR_RERANK_TIMEOUT_SECONDS` | `2` | 语义重排超时 |
+| `MIRROR_ANCHOR_RERANK_TIMEOUT_SECONDS` | `5` | 语义重排超时 |
 
 ## 6. curl 示例
 

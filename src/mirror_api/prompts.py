@@ -70,7 +70,7 @@ def build_anchor_rerank_request(
     facts: Sequence[Fact],
     candidates: Sequence[AnchorCandidate],
     *,
-    timeout_seconds: float = 2.0,
+    timeout_seconds: float = 5.0,
 ) -> LLMRequest:
     payload = {
         "facts": [{"id": fact.id, "fact": fact.fact} for fact in facts],

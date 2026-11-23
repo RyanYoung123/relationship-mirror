@@ -89,7 +89,7 @@ def test_core_match_is_kept():
 
     assert result == [item]
     assert fake.calls[0].stage == "anchor_rerank"
-    assert fake.calls[0].timeout_seconds == 2.0
+    assert fake.calls[0].timeout_seconds == 5.0
 
 
 def test_workplace_match_is_kept():

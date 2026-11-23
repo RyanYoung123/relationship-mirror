@@ -39,7 +39,7 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("ZHIHU_CLI_LIMIT"),
     )
     anchor_rerank_enabled: bool = True
-    anchor_rerank_timeout_seconds: float = Field(default=2.0, gt=0)
+    anchor_rerank_timeout_seconds: float = Field(default=5.0, gt=0)
 
 
 __all__ = ["Settings"]

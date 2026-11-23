@@ -182,7 +182,7 @@ Prompt 不要求模型生成“理由”；减少输出 token 与主观漂移。
 
 ### 6. 超时、失败与降级
 
-- `LLMRequest` 增加可选 `timeout_seconds`；重排请求默认 `MIRROR_ANCHOR_RERANK_TIMEOUT_SECONDS=2`。
+- `LLMRequest` 增加可选 `timeout_seconds`；重排请求默认 `MIRROR_ANCHOR_RERANK_TIMEOUT_SECONDS=5`。
 - `LLMAnchorReranker` 捕获超时、传输错误、JSON/Pydantic 校验失败，返回空列表。
 - `AnchorIndexService` 在重排抛错时返回 `anchor_indexes=[]`，保留 `keywords` 与 `used_keyword`。
 - 分析接口仍返回 200；前端使用既有 `used_keyword` 兜底。
@@ -200,7 +200,7 @@ stage=anchor_rerank, duration_ms, candidates, kept, error_type
 
 ```text
 MIRROR_ANCHOR_RERANK_ENABLED=true
-MIRROR_ANCHOR_RERANK_TIMEOUT_SECONDS=2
+MIRROR_ANCHOR_RERANK_TIMEOUT_SECONDS=5
 ```
 
 - `ENABLED=false` 时使用旧路径（不重排），用于降级/对比。
@@ -209,7 +209,7 @@ MIRROR_ANCHOR_RERANK_TIMEOUT_SECONDS=2
 
 ### 8. 性能策略
 
-- MVP 保持同步：CLI 最多 3 秒 + 重排最多 2 秒。
+- MVP 保持同步：CLI 最多 3 秒 + 重排最多 5 秒。
 - 先记录重排耗时、候选数和保留数，测量 p95。
 - 如果重排使接口 p95 超出预算，再单独提案把锚点检索与 action 阶段并行；本 change 不做 pipeline 并发改造。
 - 候选最多 5 条，摘要截断 500 字符，控制输入 token。
@@ -232,7 +232,7 @@ MIRROR_ANCHOR_RERANK_TIMEOUT_SECONDS=2
 ## Risks / Trade-offs
 
 - [LLM 标签漂移或误判] → 固定枚举、精确匹配、`unknown` 丢弃、结构化输出校验；测试覆盖表面/内核场景。
-- [新增调用拖慢响应] → 2 秒超时、批量 5 条、记录 p95；必要时后续并行化。
+- [新增调用拖慢响应] → 5 秒超时、批量 5 条、记录 p95；必要时后续并行化。
 - [过度过滤导致锚点经常为空] → 用户明确接受“宁可不展示错配”；保留 `used_keyword` 直搜兜底。
 - [候选摘要发送给外部模型] → 只发送标题/摘要，不发送 thoughts；不落盘、不记日志；配置可关闭。
 - [真实 CLI 字段变化] → 继续兼容 `ContentText` / `Title` / `AuthorName` 等别名；真实响应测试。
@@ -251,4 +251,4 @@ MIRROR_ANCHOR_RERANK_TIMEOUT_SECONDS=2
 
 ## Open Questions
 
-无。关系/冲突枚举、精确匹配、2 秒超时与 fail-closed 已确定；后续若需要软匹配或并发优化，另开 change。
+无。关系/冲突枚举、精确匹配、5 秒超时与 fail-closed 已确定；后续若需要软匹配或并发优化，另开 change。
