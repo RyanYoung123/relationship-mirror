@@ -4,6 +4,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from mirror_api.relationship import RelationshipInputType
+
 MAX_INPUT_CHARS = 2000
 
 
@@ -45,6 +47,22 @@ class AnchorIndex(_StrictModel):
     answer_url: str
 
 
+class AnchorRematchRequest(_StrictModel):
+    analysis_id: str
+    facts: list[Fact] = Field(default_factory=list)
+    perspectives: list[Perspective] = Field(default_factory=list)
+    relationship_type: RelationshipInputType | None = None
+    relationship_subject: str | None = Field(default=None, max_length=20)
+
+
+class AnchorRematchResponse(_StrictModel):
+    anchor_status: Literal["matched", "no_match", "needs_relationship"] = "no_match"
+    used_keyword: str | None = None
+    anchor_keywords: list[str] = Field(default_factory=list)
+    anchor_indexes: list[AnchorIndex] = Field(default_factory=list)
+    message: str | None = None
+
+
 class Hotline(_StrictModel):
     name: str
     phone: str
@@ -55,11 +73,15 @@ class AnalyzeRequest(_StrictModel):
     facts: str = Field(max_length=MAX_INPUT_CHARS)
     thoughts: str = Field(max_length=MAX_INPUT_CHARS)
     followup: str | None = Field(default=None, max_length=MAX_INPUT_CHARS)
+    relationship_type: RelationshipInputType | None = None
+    relationship_subject: str | None = Field(default=None, max_length=20)
 
 
 class IntakeValidateRequest(_StrictModel):
     facts: str = Field(max_length=MAX_INPUT_CHARS)
     thoughts: str = Field(max_length=MAX_INPUT_CHARS)
+    relationship_type: RelationshipInputType | None = None
+    relationship_subject: str | None = Field(default=None, max_length=20)
 
 
 class OkResponse(_StrictModel):
@@ -70,6 +92,7 @@ class OkResponse(_StrictModel):
     action: ActionUnit
     anchor_keywords: list[str] = Field(default_factory=list)
     used_keyword: str | None = None
+    anchor_status: Literal["matched", "no_match", "needs_relationship"] = "no_match"
     anchor_indexes: list[AnchorIndex] = Field(default_factory=list)
     boundary_notice: str
 
@@ -83,6 +106,11 @@ class NeedsRevisionResponse(_StrictModel):
 
 class EmptyFactsResponse(_StrictModel):
     status: Literal["empty_facts"] = "empty_facts"
+    message: str
+
+
+class NeedsRelationshipResponse(_StrictModel):
+    status: Literal["needs_relationship"] = "needs_relationship"
     message: str
 
 
@@ -110,11 +138,20 @@ class IntakeOkResponse(_StrictModel):
 
 
 AnalyzeResponse = Annotated[
-    OkResponse | NeedsRevisionResponse | EmptyFactsResponse | CrisisResponse | StopLossResponse,
+    OkResponse
+    | NeedsRevisionResponse
+    | EmptyFactsResponse
+    | CrisisResponse
+    | StopLossResponse
+    | NeedsRelationshipResponse,
     Field(discriminator="status"),
 ]
 
 IntakeValidateResponse = Annotated[
-    IntakeOkResponse | NeedsRevisionResponse | EmptyFactsResponse | CrisisResponse,
+    IntakeOkResponse
+    | NeedsRevisionResponse
+    | EmptyFactsResponse
+    | CrisisResponse
+    | NeedsRelationshipResponse,
     Field(discriminator="status"),
 ]

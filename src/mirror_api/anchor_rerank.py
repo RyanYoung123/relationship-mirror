@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from mirror_api.anchor_index import AnchorCandidate
 from mirror_api.llm import LLMClient
 from mirror_api.prompts import build_anchor_rerank_request
+from mirror_api.relationship import RelationshipType
 from mirror_api.schemas import Fact
 
 __all__ = ["AnchorReranker", "LLMAnchorReranker"]
@@ -71,6 +72,9 @@ class AnchorReranker(Protocol):
         self,
         facts: Sequence[Fact],
         candidates: Sequence[AnchorCandidate],
+        *,
+        relationship_type: RelationshipType | None = None,
+        relationship_subject: str | None = None,
     ) -> list[AnchorCandidate]: ...
 
 
@@ -90,9 +94,12 @@ class LLMAnchorReranker:
         self,
         facts: Sequence[Fact],
         candidates: Sequence[AnchorCandidate],
+        *,
+        relationship_type: RelationshipType | None = None,
+        relationship_subject: str | None = None,
     ) -> list[AnchorCandidate]:
         selected = list(candidates[: self._max_candidates])
-        if not selected:
+        if not selected or relationship_type == "unknown":
             return []
 
         started = time.monotonic()
@@ -101,6 +108,8 @@ class LLMAnchorReranker:
                 facts,
                 selected,
                 timeout_seconds=self._timeout_seconds,
+                relationship_type=relationship_type,
+                relationship_subject=relationship_subject,
             )
             raw = self._llm.complete(request)
             parsed = RerankResponse.model_validate_json(raw)
@@ -114,7 +123,8 @@ class LLMAnchorReranker:
             )
             return []
 
-        if parsed.user.relationship == "unknown" or parsed.user.conflict == "unknown":
+        user_relationship = relationship_type or parsed.user.relationship
+        if user_relationship == "unknown" or parsed.user.conflict == "unknown":
             logger.info(
                 "anchor rerank completed stage=anchor_rerank duration_ms=%.1f "
                 "candidates=%d kept=0",
@@ -131,7 +141,7 @@ class LLMAnchorReranker:
                 continue
             if decision.relationship == "unknown" or decision.conflict == "unknown":
                 continue
-            if decision.relationship != parsed.user.relationship:
+            if decision.relationship != user_relationship:
                 continue
             if decision.conflict != parsed.user.conflict:
                 continue

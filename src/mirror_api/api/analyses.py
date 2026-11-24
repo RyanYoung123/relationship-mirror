@@ -7,12 +7,14 @@ from fastapi import APIRouter, Request, Response
 from mirror_api.api.intake import decide
 from mirror_api.interpretation import BOUNDARY_NOTICE
 from mirror_api.pipeline import run_analysis
+from mirror_api.relationship import NEEDS_RELATIONSHIP_MESSAGE, resolve_relationship
 from mirror_api.schemas import (
     AnalyzeRequest,
     AnalyzeResponse,
     CrisisResponse,
     EmptyFactsResponse,
     IntakeValidateRequest,
+    NeedsRelationshipResponse,
     NeedsRevisionResponse,
     OkResponse,
     StopLossResponse,
@@ -31,7 +33,12 @@ def analyse(
     response: Response,
 ) -> AnalyzeResponse:
     preflight = decide(
-        IntakeValidateRequest(facts=payload.facts, thoughts=payload.thoughts)
+        IntakeValidateRequest(
+            facts=payload.facts,
+            thoughts=payload.thoughts,
+            relationship_type=payload.relationship_type,
+            relationship_subject=payload.relationship_subject,
+        )
     )
     if isinstance(preflight, CrisisResponse):
         return preflight
@@ -39,6 +46,17 @@ def analyse(
         return preflight
     if isinstance(preflight, NeedsRevisionResponse):
         return preflight
+    if isinstance(preflight, NeedsRelationshipResponse):
+        return preflight
+
+    relationship = resolve_relationship(
+        facts=payload.facts,
+        thoughts=payload.thoughts,
+        relationship_type=payload.relationship_type,
+        relationship_subject=payload.relationship_subject,
+    )
+    if relationship is None:
+        return NeedsRelationshipResponse(message=NEEDS_RELATIONSHIP_MESSAGE)
 
     settings = request.app.state.settings
     store = request.app.state.session_store
@@ -61,6 +79,7 @@ def analyse(
     anchor_result = request.app.state.anchor_index_service.build(
         result.facts,
         result.perspectives,
+        relationship=relationship,
     )
 
     store.record_success(
@@ -83,6 +102,7 @@ def analyse(
         action=result.action,
         anchor_keywords=anchor_result.keywords,
         used_keyword=anchor_result.used_keyword,
+        anchor_status=anchor_result.status,
         anchor_indexes=anchor_result.indexes,
         boundary_notice=BOUNDARY_NOTICE,
     )

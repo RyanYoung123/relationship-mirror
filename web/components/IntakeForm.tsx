@@ -22,6 +22,9 @@ export default function IntakeForm({
       <p className="hero-reception" data-testid="hero-reception">
         人在冲突中，很容易把恐惧当成事实。把发生的事和你的想法分开，我们一起来理清它。
       </p>
+      <p className="field-hint" data-testid="relationship-hint">
+        写清关系（如男朋友、同事、父母）、时间、具体行为和对方反应，会更容易匹配到相似经历。
+      </p>
 
       <form
         className="intake"

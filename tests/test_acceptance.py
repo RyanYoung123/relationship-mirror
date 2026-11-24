@@ -52,6 +52,8 @@ def test_unsupported_flag(client, fake_llm):
         json={
             "facts": "对方 6 小时未回复",
             "thoughts": "他每次都这样，从来不在乎我",
+            "relationship_type": "romantic",
+            "relationship_subject": "伴侣",
         },
     ).json()
 

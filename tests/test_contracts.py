@@ -167,6 +167,45 @@ def test_ok_response_replaces_anchors_with_anchor_index_fields():
     assert "used_keyword" in fields
 
 
+def test_relationship_context_accepts_other_and_unknown():
+    other = AnalyzeRequest(
+        facts="他一直没有回复",
+        thoughts="",
+        relationship_type="other",
+        relationship_subject="婆婆",
+    )
+    unknown = AnalyzeRequest(
+        facts="他一直没有回复",
+        thoughts="",
+        relationship_type="unknown",
+    )
+
+    assert other.relationship_subject == "婆婆"
+    assert unknown.relationship_type == "unknown"
+
+
+def test_response_unions_accept_needs_relationship():
+    analyze = TypeAdapter(AnalyzeResponse).validate_python(
+        {"status": "needs_relationship", "message": "请补充关系"}
+    )
+    intake = TypeAdapter(IntakeValidateResponse).validate_python(
+        {"status": "needs_relationship", "message": "请补充关系"}
+    )
+
+    assert analyze.status == "needs_relationship"
+    assert intake.status == "needs_relationship"
+
+
+def test_anchor_status_defaults_to_no_match():
+    response = OkResponse(
+        analysis_id="an_1",
+        action={"type": "question", "text": "你当时在忙什么？"},
+        boundary_notice="这是基于有限信息的推演，不是事实。",
+    )
+
+    assert response.anchor_status == "no_match"
+
+
 def test_used_keyword_defaults_to_none():
     response = OkResponse(
         analysis_id="an_1",

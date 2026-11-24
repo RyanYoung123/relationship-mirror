@@ -69,6 +69,22 @@ def test_boyfriend_missed_reply_colloquial_term():
     ]
 
 
+def test_relationship_subject_overrides_pronoun():
+    assert extract_keywords(
+        [fact("他一直没有回复")],
+        [],
+        relationship_subject="男朋友",
+    ) == ["男朋友 不回消息"]
+
+
+def test_relationship_subject_preserves_other_label():
+    assert extract_keywords(
+        [fact("他一直没有回复")],
+        [],
+        relationship_subject="婆婆",
+    ) == ["婆婆 不回消息"]
+
+
 def test_preserves_subject_for_leader():
     assert extract_keywords([fact("领导在会上否定了我")], []) == ["领导 否定"]
 

@@ -71,9 +71,13 @@ def build_anchor_rerank_request(
     candidates: Sequence[AnchorCandidate],
     *,
     timeout_seconds: float = 5.0,
+    relationship_type: str | None = None,
+    relationship_subject: str | None = None,
 ) -> LLMRequest:
     payload = {
         "facts": [{"id": fact.id, "fact": fact.fact} for fact in facts],
+        "user_relationship": relationship_type,
+        "user_relationship_subject": relationship_subject,
         "candidates": [
             {
                 "id": candidate.id,

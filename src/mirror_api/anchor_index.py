@@ -12,11 +12,14 @@ import logging
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 from urllib.parse import urlsplit
 
 from mirror_api.keyword_extractor import extract_keywords
+from mirror_api.relationship import RelationshipContext, RelationshipType
 from mirror_api.schemas import AnchorIndex, Fact, Perspective
+
+AnchorStatus = Literal["matched", "no_match", "needs_relationship"]
 
 __all__ = [
     "MAX_INDEXES",
@@ -57,6 +60,9 @@ class CandidateReranker(Protocol):
         self,
         facts: Sequence[Fact],
         candidates: Sequence[AnchorCandidate],
+        *,
+        relationship_type: RelationshipType | None = None,
+        relationship_subject: str | None = None,
     ) -> list[AnchorCandidate]: ...
 
 
@@ -224,6 +230,7 @@ class AnchorIndexResult:
     keywords: list[str]
     used_keyword: str | None
     indexes: list[AnchorIndex]
+    status: AnchorStatus = "no_match"
 
 
 class AnchorIndexService:
@@ -248,13 +255,37 @@ class AnchorIndexService:
         self,
         facts: Sequence[Fact],
         perspectives: Sequence[Perspective],
+        *,
+        relationship: RelationshipContext | None = None,
     ) -> AnchorIndexResult:
-        keywords = extract_keywords(facts, perspectives)
+        if relationship is None or relationship.type == "unknown":
+            return AnchorIndexResult(
+                keywords=[],
+                used_keyword=None,
+                indexes=[],
+                status="needs_relationship",
+            )
+
+        keywords = extract_keywords(
+            facts,
+            perspectives,
+            relationship_subject=relationship.subject,
+        )
         if not keywords:
-            return AnchorIndexResult(keywords=[], used_keyword=None, indexes=[])
+            return AnchorIndexResult(
+                keywords=[],
+                used_keyword=None,
+                indexes=[],
+                status="no_match",
+            )
 
         if not self._quota.try_acquire():
-            return AnchorIndexResult(keywords=keywords, used_keyword=None, indexes=[])
+            return AnchorIndexResult(
+                keywords=keywords,
+                used_keyword=None,
+                indexes=[],
+                status="no_match",
+            )
 
         used_keyword = keywords[0]
         try:
@@ -269,11 +300,17 @@ class AnchorIndexService:
                 keywords=keywords,
                 used_keyword=used_keyword,
                 indexes=[],
+                status="no_match",
             )
 
         if self._reranker is not None and candidates:
             try:
-                candidates = self._reranker.rerank(facts, candidates)
+                candidates = self._reranker.rerank(
+                    facts,
+                    candidates,
+                    relationship_type=relationship.type,
+                    relationship_subject=relationship.subject,
+                )
             except Exception as exc:  # noqa: BLE001 - rerank must never block analysis
                 logger.warning(
                     "anchor rerank unavailable: %s",
@@ -283,17 +320,20 @@ class AnchorIndexService:
                     keywords=keywords,
                     used_keyword=used_keyword,
                     indexes=[],
+                    status="no_match",
                 )
 
+        indexes = [
+            AnchorIndex(
+                author_name=candidate.author_name,
+                question_title=candidate.question_title,
+                answer_url=candidate.answer_url,
+            )
+            for candidate in candidates[: self._limit]
+        ]
         return AnchorIndexResult(
             keywords=keywords,
             used_keyword=used_keyword,
-            indexes=[
-                AnchorIndex(
-                    author_name=candidate.author_name,
-                    question_title=candidate.question_title,
-                    answer_url=candidate.answer_url,
-                )
-                for candidate in candidates[: self._limit]
-            ],
+            indexes=indexes,
+            status="matched" if indexes else "no_match",
         )

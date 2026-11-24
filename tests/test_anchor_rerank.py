@@ -137,6 +137,41 @@ def test_unknown_labels_are_dropped():
     assert result == []
 
 
+def test_explicit_relationship_overrides_model_user_label():
+    item = candidate()
+    fake = FakeLLMClient()
+    fake.queue(
+        "anchor_rerank",
+        response(
+            user_relationship="unknown",
+            decisions=[decision(relationship="romantic", keep=True)],
+        ),
+    )
+
+    result = LLMAnchorReranker(fake).rerank(
+        user_context(),
+        [item],
+        relationship_type="romantic",
+        relationship_subject="男朋友",
+    )
+
+    assert result == [item]
+    assert '"user_relationship": "romantic"' in fake.calls[0].user
+
+
+def test_unknown_relationship_skips_rerank_llm():
+    fake = FakeLLMClient()
+
+    result = LLMAnchorReranker(fake).rerank(
+        user_context(),
+        [candidate()],
+        relationship_type="unknown",
+    )
+
+    assert result == []
+    assert fake.calls == []
+
+
 def test_malformed_response_returns_empty():
     assert rerank_with({"not": "a valid rerank response"}) == []
 

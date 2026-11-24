@@ -4,8 +4,10 @@ import {
   fillAndSubmit,
   getOpenedWindows,
   mockApi,
+  needsRelationshipResult,
   okResponse,
   openResult,
+  rematchResponse,
   stubWindowOpen,
 } from "./fixtures";
 
@@ -120,6 +122,47 @@ test("used_keyword 为 null 时只显示主句且没有搜索入口", async ({ p
   );
   await expect(page.getByTestId("anchor-index-fallback")).toHaveCount(0);
   await expect(page.getByRole("link")).toHaveCount(0);
+});
+
+test("关系缺失时只显示补充关系提示，无直搜", async ({ page }) => {
+  await mockApi(page, {
+    validate: { status: "ok" },
+    analyze: needsRelationshipResult,
+  });
+  await page.goto("/");
+  await fillAndSubmit(page);
+
+  await expect(page.getByTestId("anchor-relationship-prompt")).toHaveText(
+    "补充关系后再匹配",
+  );
+  await expect(page.getByTestId("anchor-index-fallback")).toHaveCount(0);
+  await expect(page.getByRole("link")).toHaveCount(0);
+});
+
+test("补充关系后只调用 rematch 并更新索引", async ({ page }) => {
+  let analyzeCalls = 0;
+  let rematchCalls = 0;
+  await page.route("**/api/intake/validate", (route) =>
+    route.fulfill({ json: { status: "ok" } }),
+  );
+  await page.route("**/api/analyses", (route) => {
+    analyzeCalls += 1;
+    return route.fulfill({ json: needsRelationshipResult });
+  });
+  await page.route("**/api/anchors/rematch", (route) => {
+    rematchCalls += 1;
+    return route.fulfill({ json: rematchResponse });
+  });
+  await page.goto("/");
+  await fillAndSubmit(page);
+
+  await page.getByTestId("anchor-relationship-prompt").click();
+  await page.getByTestId("relationship-option-boyfriend").click();
+  await page.getByTestId("relationship-submit").click();
+
+  await expect(page.getByTestId("anchor-index-trigger")).toBeVisible();
+  expect(analyzeCalls).toBe(1);
+  expect(rematchCalls).toBe(1);
 });
 
 test("Escape 关闭索引面板", async ({ page }) => {

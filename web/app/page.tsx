@@ -6,10 +6,11 @@ import EmpathyTransition from "@/components/EmpathyTransition";
 import ErrorNotice from "@/components/ErrorNotice";
 import ExitScreen from "@/components/ExitScreen";
 import IntakeForm from "@/components/IntakeForm";
+import RelationshipPicker from "@/components/RelationshipPicker";
 import ResultActions from "@/components/ResultActions";
 import SafetyNotice from "@/components/SafetyNotice";
 import StopLossNotice from "@/components/StopLossNotice";
-import { ApiError, analyze, validateIntake } from "@/lib/api";
+import { ApiError, analyze, rematchAnchors, validateIntake } from "@/lib/api";
 import { clearResult, clearSplashSeen, loadResult, saveResult } from "@/lib/storage";
 import { inferToneType, type ToneType } from "@/lib/tone";
 import type {
@@ -35,6 +36,7 @@ type View =
   | { kind: "confirming"; startedAt: number }
   | { kind: "waiting" }
   | { kind: "result"; data: OkResponse }
+  | { kind: "relationship"; input: IntakeValidateRequest; message: string }
   | { kind: "safety"; data: CrisisResponse }
   | { kind: "stop_loss"; data: StopLossResponse }
   | { kind: "exit"; toneType: ToneType }
@@ -114,6 +116,15 @@ export default function HomePage() {
 
     try {
       const data = await analyze(input);
+      if (data.status === "needs_relationship") {
+        clearWaitingTimer();
+        setView({
+          kind: "relationship",
+          input: { facts: input.facts, thoughts: input.thoughts },
+          message: data.message,
+        });
+        return;
+      }
       if (
         data.status === "stop_loss" ||
         data.status === "crisis" ||
@@ -145,7 +156,15 @@ export default function HomePage() {
         setView({ kind: "safety", data: preflight });
         return;
       }
-      await runAnalysis({ facts: input.facts, thoughts: input.thoughts });
+      if (preflight.status === "needs_relationship") {
+        setView({
+          kind: "relationship",
+          input,
+          message: preflight.message,
+        });
+        return;
+      }
+      await runAnalysis({ ...input });
     } catch (error) {
       applyError(error, { facts: input.facts, thoughts: input.thoughts });
     }
@@ -171,6 +190,21 @@ export default function HomePage() {
         />
       ) : null}
 
+      {view.kind === "relationship" ? (
+        <RelationshipPicker
+          message={view.message}
+          submitLabel="开始分析"
+          onSubmit={(context) => {
+            void runAnalysis({
+              facts: view.input.facts,
+              thoughts: view.input.thoughts,
+              ...context,
+            });
+          }}
+          onCancel={() => setView({ kind: "intake" })}
+        />
+      ) : null}
+
       {view.kind === "confirming" ? <EmpathyTransition /> : null}
 
       {view.kind === "waiting" ? (
@@ -188,7 +222,26 @@ export default function HomePage() {
 
       {view.kind === "result" ? (
         <>
-          <AnalysisResult data={view.data} />
+          <AnalysisResult
+            data={view.data}
+            onRematch={async (context) => {
+              const updated = await rematchAnchors({
+                analysis_id: view.data.analysis_id,
+                facts: view.data.facts,
+                perspectives: view.data.perspectives,
+                ...context,
+              });
+              const merged: OkResponse = {
+                ...view.data,
+                anchor_status: updated.anchor_status,
+                used_keyword: updated.used_keyword,
+                anchor_keywords: updated.anchor_keywords,
+                anchor_indexes: updated.anchor_indexes,
+              };
+              saveResult(merged);
+              setView({ kind: "result", data: merged });
+            }}
+          />
           <ResultActions
             onReread={() => {
               document

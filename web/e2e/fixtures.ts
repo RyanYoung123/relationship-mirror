@@ -1,7 +1,9 @@
 import { expect, type Page } from "@playwright/test";
 import type {
   AnchorIndex,
+  AnchorRematchResponse,
   CrisisResponse,
+  NeedsRelationshipResponse,
   NeedsRevisionResponse,
   OkResponse,
   StopLossResponse,
@@ -62,8 +64,29 @@ export const okResponse: OkResponse = {
   },
   anchor_keywords: ["冷暴力", "不回消息"],
   used_keyword: "冷暴力",
+  anchor_status: "matched",
   anchor_indexes: [anchorIndexFixture],
   boundary_notice: BOUNDARY_NOTICE,
+};
+
+export const needsRelationshipResponse: NeedsRelationshipResponse = {
+  status: "needs_relationship",
+  message: "请补充你和对方的关系，这样我才能更精准地匹配相似经历。",
+};
+
+export const needsRelationshipResult: OkResponse = {
+  ...okResponse,
+  anchor_keywords: [],
+  used_keyword: null,
+  anchor_status: "needs_relationship",
+  anchor_indexes: [],
+};
+
+export const rematchResponse: AnchorRematchResponse = {
+  anchor_status: "matched",
+  used_keyword: "男朋友 不回消息",
+  anchor_keywords: ["男朋友 不回消息"],
+  anchor_indexes: [anchorIndexFixture],
 };
 
 export const needsRevisionResponse: NeedsRevisionResponse = {
@@ -109,6 +132,7 @@ export const stopLossResponse: StopLossResponse = {
 interface MockOptions {
   validate?: unknown;
   analyze?: unknown;
+  rematch?: unknown;
 }
 
 export async function mockApi(page: Page, options: MockOptions): Promise<void> {
@@ -120,6 +144,11 @@ export async function mockApi(page: Page, options: MockOptions): Promise<void> {
   if (options.analyze !== undefined) {
     await page.route("**/api/analyses", (route) =>
       route.fulfill({ json: options.analyze }),
+    );
+  }
+  if (options.rematch !== undefined) {
+    await page.route("**/api/anchors/rematch", (route) =>
+      route.fulfill({ json: options.rematch }),
     );
   }
 }

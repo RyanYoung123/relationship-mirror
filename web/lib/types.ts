@@ -1,5 +1,22 @@
 export type Confidence = "high" | "medium" | "low";
 
+export type RelationshipType =
+  | "romantic"
+  | "family"
+  | "work"
+  | "friend"
+  | "stranger"
+  | "unknown";
+
+export type RelationshipInputType = RelationshipType | "other";
+
+export type AnchorStatus = "matched" | "no_match" | "needs_relationship";
+
+export interface RelationshipContextInput {
+  relationship_type: RelationshipInputType | null;
+  relationship_subject?: string | null;
+}
+
 export interface FlaggedTerm {
   term: string;
   start: number;
@@ -44,11 +61,15 @@ export interface AnalyzeRequest {
   facts: string;
   thoughts: string;
   followup?: string | null;
+  relationship_type?: RelationshipInputType | null;
+  relationship_subject?: string | null;
 }
 
 export interface IntakeValidateRequest {
   facts: string;
   thoughts: string;
+  relationship_type?: RelationshipInputType | null;
+  relationship_subject?: string | null;
 }
 
 export interface IntakeOkResponse {
@@ -63,8 +84,23 @@ export interface OkResponse {
   action: ActionUnit;
   anchor_keywords: string[];
   used_keyword?: string | null;
+  anchor_status?: AnchorStatus;
   anchor_indexes: AnchorIndex[];
   boundary_notice: string;
+}
+
+export interface AnchorRematchRequest extends RelationshipContextInput {
+  analysis_id: string;
+  facts: Fact[];
+  perspectives: Perspective[];
+}
+
+export interface AnchorRematchResponse {
+  anchor_status: AnchorStatus;
+  used_keyword: string | null;
+  anchor_keywords: string[];
+  anchor_indexes: AnchorIndex[];
+  message?: string | null;
 }
 
 export interface NeedsRevisionResponse {
@@ -76,6 +112,11 @@ export interface NeedsRevisionResponse {
 
 export interface EmptyFactsResponse {
   status: "empty_facts";
+  message: string;
+}
+
+export interface NeedsRelationshipResponse {
+  status: "needs_relationship";
   message: string;
 }
 
@@ -103,10 +144,12 @@ export type AnalyzeResponse =
   | NeedsRevisionResponse
   | EmptyFactsResponse
   | CrisisResponse
-  | StopLossResponse;
+  | StopLossResponse
+  | NeedsRelationshipResponse;
 
 export type IntakeValidateResponse =
   | IntakeOkResponse
   | NeedsRevisionResponse
   | EmptyFactsResponse
-  | CrisisResponse;
+  | CrisisResponse
+  | NeedsRelationshipResponse;

@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from mirror_api.intake import validate_intake
+from mirror_api.relationship import NEEDS_RELATIONSHIP_MESSAGE, resolve_relationship
 from mirror_api.safety import CRISIS_MESSAGE, HOTLINES, contains_crisis_signal
 from mirror_api.schemas import (
     CrisisResponse,
@@ -10,6 +11,7 @@ from mirror_api.schemas import (
     IntakeOkResponse,
     IntakeValidateRequest,
     IntakeValidateResponse,
+    NeedsRelationshipResponse,
     NeedsRevisionResponse,
 )
 
@@ -29,6 +31,16 @@ def decide(payload: IntakeValidateRequest) -> IntakeValidateResponse:
             message=decision.message,
             flagged_terms=list(decision.flagged_terms),
         )
+
+    relationship = resolve_relationship(
+        facts=payload.facts,
+        thoughts=payload.thoughts,
+        relationship_type=payload.relationship_type,
+        relationship_subject=payload.relationship_subject,
+    )
+    if relationship is None:
+        return NeedsRelationshipResponse(message=NEEDS_RELATIONSHIP_MESSAGE)
+
     return IntakeOkResponse()
 
 

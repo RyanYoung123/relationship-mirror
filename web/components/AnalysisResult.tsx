@@ -5,18 +5,46 @@ import ActionCard from "@/components/ActionCard";
 import AnchorIndexPanel from "@/components/AnchorIndexPanel";
 import FactList from "@/components/FactList";
 import PerspectiveCard from "@/components/PerspectiveCard";
+import RelationshipPicker from "@/components/RelationshipPicker";
 import { fallbackMessage, zhihuSearchUrl } from "@/lib/anchorTags";
 import { openInNewTab } from "@/lib/external";
-import type { OkResponse } from "@/lib/types";
+import type { OkResponse, RelationshipContextInput } from "@/lib/types";
 
-export default function AnalysisResult({ data }: { data: OkResponse }) {
+interface AnalysisResultProps {
+  data: OkResponse;
+  onRematch?: (context: RelationshipContextInput) => Promise<void>;
+}
+
+export default function AnalysisResult({
+  data,
+  onRematch,
+}: AnalysisResultProps) {
   const [highlightedIds, setHighlightedIds] = useState<Set<string>>(new Set());
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [indexPanelOpen, setIndexPanelOpen] = useState(false);
+  const [relationshipOpen, setRelationshipOpen] = useState(false);
+  const [rematchBusy, setRematchBusy] = useState(false);
+  const [rematchError, setRematchError] = useState<string | null>(null);
 
   const indexes = data.anchor_indexes ?? [];
   const keywords = data.anchor_keywords ?? [];
   const usedKeyword = data.used_keyword?.trim() ?? "";
+  const anchorStatus = data.anchor_status ?? "no_match";
+
+  async function handleRematch(context: RelationshipContextInput): Promise<void> {
+    if (!onRematch) {
+      return;
+    }
+    setRematchBusy(true);
+    setRematchError(null);
+    try {
+      await onRematch(context);
+    } catch {
+      setRematchError("重新匹配失败，请稍后重试。");
+    } finally {
+      setRematchBusy(false);
+    }
+  }
 
   function selectPerspective(id: string): void {
     const perspective = data.perspectives.find((item) => item.id === id);
@@ -76,6 +104,39 @@ export default function AnalysisResult({ data }: { data: OkResponse }) {
               />
             ) : null}
           </>
+        ) : anchorStatus === "needs_relationship" ? (
+          relationshipOpen ? (
+            <>
+              <RelationshipPicker
+                message="补充关系后，才能匹配到更接近的真实经历。"
+                submitLabel="重新匹配锚点"
+                busy={rematchBusy}
+                onSubmit={(context) => {
+                  void handleRematch(context);
+                }}
+                onCancel={() => setRelationshipOpen(false)}
+              />
+              {rematchError ? (
+                <p className="notice" data-testid="rematch-error" role="alert">
+                  {rematchError}
+                </p>
+              ) : null}
+            </>
+          ) : (
+            <div className="anchor-relationship-needed">
+              <p className="anchor-index-empty">
+                先补充关系，才能判断哪条经历与你的处境真正相似。
+              </p>
+              <button
+                type="button"
+                className="anchor-index-trigger"
+                data-testid="anchor-relationship-prompt"
+                onClick={() => setRelationshipOpen(true)}
+              >
+                补充关系后再匹配
+              </button>
+            </div>
+          )
         ) : usedKeyword ? (
           <button
             type="button"

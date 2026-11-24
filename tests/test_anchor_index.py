@@ -13,6 +13,7 @@ from mirror_api.anchor_index import (
     sanitize_results,
 )
 from mirror_api.cli_quota import DailyQuota
+from mirror_api.relationship import RelationshipContext
 from mirror_api.schemas import AnchorIndex, Fact, Perspective
 from mirror_api.zhihu_cli import ZhihuCLIError
 
@@ -286,6 +287,9 @@ class FakeReranker:
         self,
         facts: Sequence[Fact],
         candidates: Sequence[AnchorCandidate],
+        *,
+        relationship_type: str | None = None,
+        relationship_subject: str | None = None,
     ) -> list[AnchorCandidate]:
         self.calls.append((list(facts), list(candidates)))
         if self.error is not None:
@@ -294,6 +298,9 @@ class FakeReranker:
         if keep is None:
             return list(candidates)
         return [candidate for candidate in candidates if candidate.id in keep]
+
+
+DEFAULT_RELATIONSHIP = RelationshipContext("romantic", None)
 
 
 def service(
@@ -312,23 +319,29 @@ def test_service_returns_keywords_used_keyword_and_indexes():
     cli = FakeCLI()
 
     result = service(cli).build(
-        [fact("对方没有回复")], [perspective(["冷暴力", "已读不回"])]
+        [fact("对方没有回复")],
+        [perspective(["冷暴力", "已读不回"])],
+        relationship=DEFAULT_RELATIONSHIP,
     )
 
     assert result.keywords == ["不回消息", "冷暴力"]
     assert result.used_keyword == "不回消息"
     assert result.indexes[0].author_name == AUTHOR
+    assert result.status == "matched"
     assert cli.calls == [("不回消息", 5)]
 
 
 def test_service_skips_cli_without_keywords():
     cli = FakeCLI()
 
-    result = service(cli).build([], [perspective([])])
+    result = service(cli).build(
+        [], [perspective([])], relationship=DEFAULT_RELATIONSHIP
+    )
 
     assert result.keywords == []
     assert result.used_keyword is None
     assert result.indexes == []
+    assert result.status == "no_match"
     assert cli.calls == []
 
 
@@ -336,7 +349,9 @@ def test_service_skips_cli_when_quota_exhausted():
     cli = FakeCLI()
     quota = AllowingQuota(allowed=False)
 
-    result = service(cli, quota).build([], [perspective(["冷暴力"])])
+    result = service(cli, quota).build(
+        [], [perspective(["冷暴力"])], relationship=DEFAULT_RELATIONSHIP
+    )
 
     assert result.keywords == ["冷暴力"]
     assert result.used_keyword is None
@@ -349,7 +364,9 @@ def test_service_absorbs_cli_errors_without_leaking_content(caplog):
     cli = FakeCLI(error=ZhihuCLIError("冷暴力 SECRET Summary Content"))
 
     with caplog.at_level(logging.WARNING, logger="mirror_api.anchor_index"):
-        result = service(cli).build([], [perspective(["冷暴力"])])
+        result = service(cli).build(
+            [], [perspective(["冷暴力"])], relationship=DEFAULT_RELATIONSHIP
+        )
 
     assert result.keywords == ["冷暴力"]
     assert result.used_keyword == "冷暴力"
@@ -370,11 +387,14 @@ def test_service_applies_reranker_and_hides_content_text():
     reranker = FakeReranker(keep_ids={0})
 
     result = service(cli, reranker=reranker).build(
-        [fact("对象因为太忙而没回消息")], []
+        [fact("对象因为太忙而没回消息")],
+        [],
+        relationship=DEFAULT_RELATIONSHIP,
     )
 
     assert result.keywords == ["对象 不回消息"]
     assert result.used_keyword == "对象 不回消息"
+    assert result.status == "matched"
     assert len(result.indexes) == 1
     assert result.indexes[0].author_name == AUTHOR
     assert set(result.indexes[0].model_dump()) == {
@@ -390,11 +410,30 @@ def test_service_reranker_can_drop_all_candidates():
     reranker = FakeReranker(keep_ids=set())
 
     result = service(cli, reranker=reranker).build(
-        [fact("对象因为太忙而没回消息")], []
+        [fact("对象因为太忙而没回消息")],
+        [],
+        relationship=DEFAULT_RELATIONSHIP,
     )
 
     assert result.used_keyword == "对象 不回消息"
     assert result.indexes == []
+    assert result.status == "no_match"
+
+
+def test_service_unknown_relationship_skips_cli():
+    cli = FakeCLI()
+
+    result = service(cli).build(
+        [fact("他一直没有回复")],
+        [],
+        relationship=RelationshipContext("unknown", None),
+    )
+
+    assert result.status == "needs_relationship"
+    assert result.keywords == []
+    assert result.used_keyword is None
+    assert result.indexes == []
+    assert cli.calls == []
 
 
 def test_service_reranker_error_fails_closed_without_leaking(caplog):
@@ -403,11 +442,14 @@ def test_service_reranker_error_fails_closed_without_leaking(caplog):
 
     with caplog.at_level(logging.WARNING, logger="mirror_api.anchor_index"):
         result = service(cli, reranker=reranker).build(
-            [fact("对象因为太忙而没回消息")], []
+            [fact("对象因为太忙而没回消息")],
+            [],
+            relationship=DEFAULT_RELATIONSHIP,
         )
 
     assert result.used_keyword == "对象 不回消息"
     assert result.indexes == []
+    assert result.status == "no_match"
     assert "anchor rerank unavailable" in caplog.text
     assert "机密标题" not in caplog.text
     assert "机密摘要" not in caplog.text
@@ -418,8 +460,12 @@ def test_service_counts_failed_attempt_against_quota():
     cli = FakeCLI(error=ZhihuCLIError("boom"))
     anchor_service = service(cli, quota)
 
-    anchor_service.build([], [perspective(["冷暴力"])])
-    anchor_service.build([], [perspective(["冷暴力"])])
+    anchor_service.build(
+        [], [perspective(["冷暴力"])], relationship=DEFAULT_RELATIONSHIP
+    )
+    anchor_service.build(
+        [], [perspective(["冷暴力"])], relationship=DEFAULT_RELATIONSHIP
+    )
 
     assert quota.used == 1
     assert len(cli.calls) == 1

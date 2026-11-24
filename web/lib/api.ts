@@ -1,6 +1,8 @@
 import type {
   AnalyzeRequest,
   AnalyzeResponse,
+  AnchorRematchRequest,
+  AnchorRematchResponse,
   ErrorResponse,
   IntakeValidateRequest,
   IntakeValidateResponse,
@@ -61,4 +63,10 @@ export function validateIntake(
 
 export function analyze(input: AnalyzeRequest): Promise<AnalyzeResponse> {
   return postJson<AnalyzeResponse>("/api/analyses", input);
+}
+
+export function rematchAnchors(
+  input: AnchorRematchRequest,
+): Promise<AnchorRematchResponse> {
+  return postJson<AnchorRematchResponse>("/api/anchors/rematch", input);
 }

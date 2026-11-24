@@ -33,13 +33,22 @@ C:\Users\luffy\AppData\Local\ZhihuCLI\current\zhihu-cli.exe search zhihu --query
 
 ## 3. 调用时机
 
-1. 分析流水线完成三次模型调用后，从事实中提取 1–3 个具体的主体 + 行为词。
-2. 只取第一个词作为 `used_keyword` 执行一次 CLI，避免一次分析消耗多次额度。
-3. 解析 `ContentType == "Answer"` 的候选，保留 `Title` / `ContentText` 供内部重排。
-4. 执行一次批量语义重排，只保留关系类型和冲突性质都匹配的候选。
-5. 将 `anchor_keywords`、`used_keyword` 与 `anchor_indexes` 放入分析响应。
+1. 分析前确定关系上下文：`relationship_type` 与 `relationship_subject`。
+2. 关系为 `unknown` 时不调用 CLI，直接返回 `anchor_status=needs_relationship`。
+3. 关系已知时，从事实中提取 1–3 个具体的主体 + 行为词；主体优先使用 `relationship_subject`。
+4. 只取第一个词作为 `used_keyword` 执行一次 CLI，避免一次分析消耗多次额度。
+5. 解析 `ContentType == "Answer"` 的候选，保留 `Title` / `ContentText` 供内部重排。
+6. 执行一次批量语义重排，只保留关系类型和冲突性质都匹配的候选。
+7. 将 `anchor_status`、`anchor_keywords`、`used_keyword` 与 `anchor_indexes` 放入分析响应。
 
 没有具体关键词或配额耗尽时不调用 CLI，`used_keyword = null`；CLI 失败时若已经发送过查询，`used_keyword` 仍保留实际词。语义重排失败或超时时，`anchor_indexes` 为空，分析仍返回 200。
+
+### 3.1 关系上下文与重匹配
+
+- 显式关系（男朋友/同事/父母等）直接使用；只有「他/她」时返回 `needs_relationship`，前端选择后再分析。
+- 「不确定」跳过 CLI，无直搜；结果页显示「补充关系后再匹配」。
+- 「其他」输入具体关系；先做确定性大类映射，未命中且未选大类时为 `unknown`。
+- `POST /api/anchors/rematch` 只重跑关键词、CLI 与 rerank，不重跑三次分析 LLM；每个 `analysis_id` 最多 2 次。
 
 ## 4. 输出清洗
 
@@ -61,7 +70,7 @@ CLI 的 stdout 约定为 UTF-8 JSON，真实搜索响应形如 `Data.Items[]`。
 
 ### 4.1 语义重排
 
-候选会按关系类型与冲突性质做双轴判断，只有两者都匹配才保留。重排使用一次批量 LLM 调用，默认 5 秒超时；失败、超时或不确定时返回空索引。固定枚举与“表面匹配 / 内核匹配”定义见 [`anchors.md`](anchors.md)。
+候选会按关系类型与冲突性质做双轴判断，只有两者都匹配才保留。用户关系类型优先使用请求中的显式 `relationship_type`，不再从「他/她」推断。重排使用一次批量 LLM 调用，默认 5 秒超时；失败、超时或不确定时返回空索引。固定枚举与“表面匹配 / 内核匹配”定义见 [`anchors.md`](anchors.md)。
 
 ## 5. 失败与降级
 
@@ -73,8 +82,10 @@ CLI 的 stdout 约定为 UTF-8 JSON，真实搜索响应形如 `Data.Items[]`。
 | 超过 3 秒 | 记录超时，返回空索引 |
 | 输出不可解析 | 记录警告，返回空索引 |
 | 每日配额耗尽 | 不再执行 CLI，返回空索引 |
+| `relationship_type=unknown` | 不执行 CLI，返回 `needs_relationship` |
+| rematch 超过 2 次 | 不执行 CLI，返回 429 |
 
-以上情况分析接口仍返回 200，其他字段不受影响。`used_keyword` 非空时前端展示直搜文案；`null` 时只显示主句，不提供搜索入口。
+以上情况分析接口仍返回 200，其他字段不受影响。`anchor_status=needs_relationship` 时前端只显示「补充关系后再匹配」；`no_match` 且 `used_keyword` 非空时才展示直搜。
 
 ## 6. 隐私
 

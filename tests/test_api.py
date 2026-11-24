@@ -4,10 +4,20 @@ from mirror_api.anchor_index import AnchorIndexService
 from mirror_api.cli_quota import DailyQuota
 from mirror_api.config import Settings
 from mirror_api.main import create_app
+from mirror_api.rematch_limiter import RematchLimiter
 from mirror_api.schemas import AnchorIndex
 from mirror_api.sessions import STOP_LOSS_MESSAGE
 from mirror_api.zhihu_cli import ZhihuCLIError
 from tests.support.fake_llm import FakeLLMClient
+
+
+def analysis_body(facts: str, thoughts: str = "") -> dict:
+    return {
+        "facts": facts,
+        "thoughts": thoughts,
+        "relationship_type": "romantic",
+        "relationship_subject": "伴侣",
+    }
 
 
 def test_healthz(client):
@@ -17,10 +27,61 @@ def test_healthz(client):
 def test_validate_ok_does_not_call_llm(client, fake_llm: FakeLLMClient):
     response = client.post(
         "/api/intake/validate",
-        json={"facts": "我发了三条消息", "thoughts": "我很难受"},
+        json={
+            "facts": "我发了三条消息",
+            "thoughts": "我很难受",
+            "relationship_type": "romantic",
+            "relationship_subject": "伴侣",
+        },
     )
     assert response.json() == {"status": "ok"}
     assert fake_llm.calls == []
+
+
+def test_validate_relationship_required(client, fake_llm):
+    response = client.post(
+        "/api/intake/validate",
+        json={"facts": "他一直没有回复", "thoughts": ""},
+    )
+
+    assert response.json()["status"] == "needs_relationship"
+    assert fake_llm.calls == []
+
+
+def test_analyze_relationship_required_does_not_call_llm(client, fake_llm):
+    response = client.post(
+        "/api/analyses",
+        json={"facts": "他一直没有回复", "thoughts": ""},
+    )
+
+    assert response.json()["status"] == "needs_relationship"
+    assert fake_llm.calls == []
+
+
+def test_unknown_relationship_skips_anchor_cli(client, fake_llm, queue_happy):
+    class MustNotCallCLI:
+        def search(self, keyword: str, count: int | None = None):
+            raise AssertionError("CLI must not be called for unknown relationship")
+
+    client.app.state.anchor_index_service = AnchorIndexService(
+        cli=MustNotCallCLI(),
+        quota=DailyQuota(),
+    )
+    queue_happy()
+
+    body = client.post(
+        "/api/analyses",
+        json={
+            "facts": "他一直没有回复",
+            "thoughts": "",
+            "relationship_type": "unknown",
+        },
+    ).json()
+
+    assert body["status"] == "ok"
+    assert body["anchor_status"] == "needs_relationship"
+    assert body["used_keyword"] is None
+    assert body["anchor_indexes"] == []
 
 
 def test_analyze_happy_path_sets_cookie(client, fake_llm, queue_happy):
@@ -28,10 +89,10 @@ def test_analyze_happy_path_sets_cookie(client, fake_llm, queue_happy):
 
     response = client.post(
         "/api/analyses",
-        json={
-            "facts": "我发了三条消息，对方没有回复",
-            "thoughts": "我觉得他不在乎我",
-        },
+        json=analysis_body(
+            "我发了三条消息，对方没有回复",
+            "我觉得他不在乎我",
+        ),
     )
 
     body = response.json()
@@ -52,8 +113,8 @@ def test_analyze_happy_path_sets_cookie(client, fake_llm, queue_happy):
 def test_analyze_returns_anchor_index_fields(
     client, fake_llm, anchor_index_service, queue_happy
 ):
-    anchor_index_service.keywords = ["不回消息"]
-    anchor_index_service.used_keyword = "不回消息"
+    anchor_index_service.keywords = ["伴侣 不回消息"]
+    anchor_index_service.used_keyword = "伴侣 不回消息"
     anchor_index_service.indexes = [
         AnchorIndex(
             author_name="林一",
@@ -65,11 +126,11 @@ def test_analyze_returns_anchor_index_fields(
 
     body = client.post(
         "/api/analyses",
-        json={"facts": "我发了三条消息，对方没有回复", "thoughts": ""},
+        json=analysis_body("我发了三条消息，对方没有回复"),
     ).json()
 
-    assert body["anchor_keywords"] == ["不回消息"]
-    assert body["used_keyword"] == "不回消息"
+    assert body["anchor_keywords"] == ["伴侣 不回消息"]
+    assert body["used_keyword"] == "伴侣 不回消息"
     assert body["anchor_indexes"] == [
         {
             "author_name": "林一",
@@ -111,14 +172,14 @@ def test_anchor_lookup_failure_still_returns_200(client, fake_llm, queue_happy):
 
     response = client.post(
         "/api/analyses",
-        json={"facts": "我发了三条消息，对方没有回复", "thoughts": ""},
+        json=analysis_body("我发了三条消息，对方没有回复"),
     )
 
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
-    assert body["anchor_keywords"] == ["不回消息"]
-    assert body["used_keyword"] == "不回消息"
+    assert body["anchor_keywords"] == ["伴侣 不回消息"]
+    assert body["used_keyword"] == "伴侣 不回消息"
     assert body["anchor_indexes"] == []
 
 
@@ -165,11 +226,11 @@ def test_rerank_drops_all_candidates_still_returns_200(
 
     body = client.post(
         "/api/analyses",
-        json={"facts": "我发了三条消息，对方没有回复", "thoughts": ""},
+        json=analysis_body("我发了三条消息，对方没有回复"),
     ).json()
 
     assert body["status"] == "ok"
-    assert body["used_keyword"] == "不回消息"
+    assert body["used_keyword"] == "伴侣 不回消息"
     assert body["anchor_indexes"] == []
     assert "不应出现在响应里的摘要" not in str(body)
 
@@ -184,14 +245,106 @@ def test_rerank_error_still_returns_200(client, fake_llm, queue_happy):
 
     body = client.post(
         "/api/analyses",
-        json={"facts": "我发了三条消息，对方没有回复", "thoughts": ""},
+        json=analysis_body("我发了三条消息，对方没有回复"),
     ).json()
 
     assert body["status"] == "ok"
-    assert body["used_keyword"] == "不回消息"
+    assert body["used_keyword"] == "伴侣 不回消息"
     assert body["anchor_indexes"] == []
     assert "机密标题" not in str(body)
     assert "机密摘要" not in str(body)
+
+
+def test_rematch_uses_relationship_subject_and_skips_llm(client):
+    class MustNotCallLLM:
+        def complete(self, request):
+            raise AssertionError("rematch must not call analysis LLM")
+
+    client.app.state.llm = MustNotCallLLM()
+    client.app.state.anchor_index_service = AnchorIndexService(
+        cli=_StaticCLI(),
+        quota=DailyQuota(),
+    )
+
+    body = client.post(
+        "/api/anchors/rematch",
+        json={
+            "analysis_id": "an_rematch",
+            "facts": [{"id": "E-001", "fact": "同事抢了我的项目功劳"}],
+            "perspectives": [],
+            "relationship_type": "work",
+            "relationship_subject": "同事",
+        },
+    ).json()
+
+    assert body["anchor_status"] == "matched"
+    assert body["used_keyword"] == "同事 抢功"
+    assert len(body["anchor_indexes"]) == 1
+
+
+def test_rematch_unknown_relationship_does_not_call_cli(client):
+    class MustNotCallCLI:
+        def search(self, keyword: str, count: int | None = None):
+            raise AssertionError("unknown relationship must not call CLI")
+
+    client.app.state.anchor_index_service = AnchorIndexService(
+        cli=MustNotCallCLI(),
+        quota=DailyQuota(),
+    )
+
+    body = client.post(
+        "/api/anchors/rematch",
+        json={
+            "analysis_id": "an_unknown",
+            "facts": [{"id": "E-001", "fact": "他一直没有回复"}],
+            "perspectives": [],
+            "relationship_type": "unknown",
+        },
+    ).json()
+
+    assert body["anchor_status"] == "needs_relationship"
+    assert body["used_keyword"] is None
+    assert body["anchor_indexes"] == []
+
+
+def test_rematch_other_relationship_maps_and_keeps_label(client):
+    client.app.state.anchor_index_service = AnchorIndexService(
+        cli=_StaticCLI(),
+        quota=DailyQuota(),
+    )
+
+    body = client.post(
+        "/api/anchors/rematch",
+        json={
+            "analysis_id": "an_other",
+            "facts": [{"id": "E-001", "fact": "他一直没有回复"}],
+            "perspectives": [],
+            "relationship_type": "other",
+            "relationship_subject": "婆婆",
+        },
+    ).json()
+
+    assert body["anchor_status"] == "matched"
+    assert body["used_keyword"] == "婆婆 不回消息"
+
+
+def test_rematch_limit_is_two_per_analysis(client):
+    client.app.state.rematch_limiter = RematchLimiter(max_attempts=2)
+    client.app.state.anchor_index_service = AnchorIndexService(
+        cli=_StaticCLI(),
+        quota=DailyQuota(),
+    )
+    payload = {
+        "analysis_id": "an_limited",
+        "facts": [{"id": "E-001", "fact": "同事抢了我的项目功劳"}],
+        "perspectives": [],
+        "relationship_type": "work",
+        "relationship_subject": "同事",
+    }
+
+    assert client.post("/api/anchors/rematch", json=payload).status_code == 200
+    assert client.post("/api/anchors/rematch", json=payload).status_code == 200
+    assert client.post("/api/anchors/rematch", json=payload).status_code == 429
 
 
 def test_analyze_without_cookie_creates_session(client, fake_llm, queue_happy):
@@ -199,7 +352,7 @@ def test_analyze_without_cookie_creates_session(client, fake_llm, queue_happy):
 
     response = client.post(
         "/api/analyses",
-        json={"facts": "我发了三条消息", "thoughts": ""},
+        json=analysis_body("我发了三条消息"),
     )
 
     assert response.status_code == 200
@@ -210,10 +363,10 @@ def test_analysis_id_is_unique_per_request(client, fake_llm, queue_happy):
     queue_happy(times=2)
 
     first = client.post(
-        "/api/analyses", json={"facts": "第一件事", "thoughts": ""}
+        "/api/analyses", json=analysis_body("第一件事")
     ).json()
     second = client.post(
-        "/api/analyses", json={"facts": "第二件事", "thoughts": ""}
+        "/api/analyses", json=analysis_body("第二件事")
     ).json()
 
     assert first["analysis_id"] != second["analysis_id"]
@@ -223,7 +376,7 @@ def test_cookie_is_httponly(client, fake_llm, queue_happy):
     queue_happy()
 
     response = client.post(
-        "/api/analyses", json={"facts": "我发了三条消息", "thoughts": ""}
+        "/api/analyses", json=analysis_body("我发了三条消息")
     )
 
     header = response.headers["set-cookie"]
@@ -308,10 +461,10 @@ def test_analyses_inference_does_not_call_llm(client, fake_llm: FakeLLMClient):
 
 def test_stop_loss_on_third_similar_request(client, fake_llm, queue_happy):
     queue_happy(times=2)
-    body = {
-        "facts": "我发了三条消息，对方没有回复",
-        "thoughts": "我觉得他不在乎我",
-    }
+    body = analysis_body(
+        "我发了三条消息，对方没有回复",
+        "我觉得他不在乎我",
+    )
     for _ in range(2):
         assert client.post("/api/analyses", json=body).json()["status"] == "ok"
 
@@ -332,7 +485,7 @@ def test_pipeline_error_returns_502_without_partial_result(
     fake_llm.queue("fact", "still not json")
 
     response = client.post(
-        "/api/analyses", json={"facts": "我发了三条消息", "thoughts": ""}
+        "/api/analyses", json=analysis_body("我发了三条消息")
     )
 
     assert response.status_code == 502
@@ -355,11 +508,11 @@ def test_supplement_creates_new_analysis_id(client, fake_llm, queue_happy):
 
     first = client.post(
         "/api/analyses",
-        json={"facts": "上一轮事实标记", "thoughts": "上一轮想法"},
+        json=analysis_body("上一轮事实标记", "上一轮想法"),
     ).json()
     second = client.post(
         "/api/analyses",
-        json={"facts": "我们昨天一起吃饭", "thoughts": "我有点不安"},
+        json=analysis_body("我们昨天一起吃饭", "我有点不安"),
     ).json()
 
     assert first["analysis_id"] != second["analysis_id"]
@@ -372,7 +525,7 @@ def test_logs_do_not_contain_raw_input(client, fake_llm, caplog, queue_happy):
 
     client.post(
         "/api/analyses",
-        json={"facts": "机密事实标记", "thoughts": "机密想法标记"},
+        json=analysis_body("机密事实标记", "机密想法标记"),
     )
 
     assert "机密事实标记" not in caplog.text
@@ -403,7 +556,7 @@ def test_insufficient_balance_is_reported_without_retry(client):
     client.app.state.llm = BalanceLLM()
 
     response = client.post(
-        "/api/analyses", json={"facts": "我发了三条消息", "thoughts": ""}
+        "/api/analyses", json=analysis_body("我发了三条消息")
     )
 
     assert response.status_code == 502

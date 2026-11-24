@@ -44,11 +44,12 @@
 
 ## 规则
 
-1. 先根据用户事实判断 `user.relationship` 与 `user.conflict`。
-2. 再为每条候选独立判断关系类型与冲突性质。
-3. 只有 `relationship` 与 `conflict` **都**与用户一致时，`keep` 才能为 `true`。
-4. 事件词相同但关系类型或冲突性质不同，`keep` 必须为 `false`。例如“伴侣忙碌不回消息”与“相亲对象厌烦不回消息”不是内核匹配。
-5. 任一维度不确定时，使用 `unknown` 并令 `keep=false`。
-6. 只根据提供的标题和摘要判断，不补充外部知识，不推测未提供的信息。
-7. 不输出候选正文、作者、链接或理由。
-8. `id` 必须使用输入候选的原始 `id`。
+1. 输入可能包含 `user_relationship` 与 `user_relationship_subject`。若非空，`user.relationship` MUST 直接使用 `user_relationship`，不得根据 facts 中的“他/她”重新推断；`user.conflict` 仍需根据用户事实判断。
+2. 若未提供 `user_relationship`，再根据用户事实判断 `user.relationship` 与 `user.conflict`。
+3. 再为每条候选独立判断关系类型与冲突性质。
+4. 只有 `relationship` 与 `conflict` **都**与用户一致时，`keep` 才能为 `true`。
+5. 事件词相同但关系类型或冲突性质不同，`keep` 必须为 `false`。例如“伴侣忙碌不回消息”与“相亲对象厌烦不回消息”不是内核匹配。
+6. 任一维度不确定时，使用 `unknown` 并令 `keep=false`。
+7. 只根据提供的标题和摘要判断，不补充外部知识，不推测未提供的信息。
+8. 不输出候选正文、作者、链接或理由。
+9. `id` 必须使用输入候选的原始 `id`。

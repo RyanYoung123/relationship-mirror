@@ -134,12 +134,12 @@ def _find_behavior(text: str) -> str | None:
     return None
 
 
-def _keyword_for_fact(text: str) -> str | None:
+def _keyword_for_fact(text: str, relationship_subject: str | None) -> str | None:
     behavior = _find_behavior(text)
     if behavior is None:
         return None
 
-    subject = _find_subject(text)
+    subject = relationship_subject or _find_subject(text)
     keyword = f"{subject} {behavior}" if subject else behavior
     return None if keyword in ABSTRACT_KEYWORDS else keyword
 
@@ -147,12 +147,14 @@ def _keyword_for_fact(text: str) -> str | None:
 def extract_keywords(
     facts: Sequence[Fact],
     perspectives: Sequence[Perspective],
+    *,
+    relationship_subject: str | None = None,
 ) -> list[str]:
     """Return up to three concrete, deduplicated keywords in first-seen order."""
     keywords: list[str] = []
 
     for item in facts:
-        keyword = _keyword_for_fact(item.fact)
+        keyword = _keyword_for_fact(item.fact, relationship_subject)
         if keyword and keyword not in keywords:
             keywords.append(keyword)
             if len(keywords) >= MAX_KEYWORDS:
@@ -161,6 +163,8 @@ def extract_keywords(
     for perspective in perspectives:
         for tag in perspective.scene_tags:
             keyword = _SCENE_KEYWORDS.get(tag)
+            if relationship_subject:
+                keyword = f"{relationship_subject} {keyword}" if keyword else None
             if keyword and keyword not in keywords:
                 keywords.append(keyword)
                 if len(keywords) >= MAX_KEYWORDS:

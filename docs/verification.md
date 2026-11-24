@@ -1,4 +1,4 @@
-# 验收证据（2026-11-23）
+# 验收证据（2026-11-24）
 
 本文件记录当前可验证承诺的命令与结果。所有命令均从仓库根目录执行。
 
@@ -6,12 +6,12 @@
 
 | 命令 | 结果 |
 | --- | --- |
-| `uv run pytest` | `347 passed, 1 skipped in 1.80s` |
+| `uv run pytest` | `375 passed, 1 skipped in 1.95s` |
 | `uv run ruff check src tests scripts` | `All checks passed!` |
-| `uv run mypy src/mirror_api` | `Success: no issues found in 24 source files` |
+| `uv run mypy src/mirror_api` | `Success: no issues found in 27 source files` |
 | `npm --prefix web run typecheck` | 无输出（通过） |
 | `npm --prefix web run build` | `Compiled successfully`，路由含 `/` |
-| `npm --prefix web run test:e2e` | `52 passed` |
+| `npm --prefix web run test:e2e` | `56 passed` |
 
 ## 1. 事实提取的纯净性
 
@@ -153,13 +153,13 @@ zhihu-cli.exe search zhihu --query 冷暴力 --count 5
 ### 7.4 全量回归
 
 ```bash
-uv run pytest                          # 347 passed, 1 skipped
+uv run pytest                          # 375 passed, 1 skipped
 uv run ruff check src tests scripts    # All checks passed
-uv run mypy src/mirror_api             # no issues in 24 source files
+uv run mypy src/mirror_api             # no issues in 27 source files
 npm --prefix web run typecheck         # 通过
 npm --prefix web run build             # Compiled successfully
-npm --prefix web run test:e2e          # 52 passed
-openspec validate semantic-anchor-rerank --strict  # valid
+npm --prefix web run test:e2e          # 56 passed
+openspec validate relationship-aware-anchor-query --strict  # valid
 ```
 
 ### 7.5 具体关键词与 used_keyword（concrete-anchor-keywords）
@@ -235,6 +235,55 @@ npm --prefix web run test:e2e -- e2e/anchor-index.spec.ts e2e/anchor-tags.spec.t
 - 默认超时 5 秒，失败 fail-closed；日志记录 `stage=anchor_rerank`、`duration_ms`、`candidates`、`kept`。
 - 真实模型 p95 待部署环境测量；若超出预算，后续单独提案与 action 阶段并行，不在本 change 中改造 pipeline 并发。
 
+### 7.7 关系上下文与锚点重匹配（relationship-aware-anchor-query）
+
+**后端命令：**
+
+```bash
+uv run pytest tests/test_relationship.py tests/test_rematch_limiter.py \
+  tests/test_keyword_extractor.py tests/test_anchor_index.py \
+  tests/test_anchor_rerank.py tests/test_api.py -q
+```
+
+**实际：** `101 passed`。覆盖：
+
+- facts 显式「男朋友」不返回 `needs_relationship`
+- 只有「他」时返回 `needs_relationship`，不调用 LLM
+- facts 只有「他」但 thoughts 写「男朋友」时使用「男朋友」
+- 多个不同类型关系词时要求澄清
+- 只有关系主体「男朋友」时输出 `男朋友 不回消息`
+- `unknown` 不调用 CLI，返回 `needs_relationship`
+- 其他关系映射：前男友→romantic、婆婆→family、房东→stranger
+- rematch 只调用 CLI/rerank，不调用三次分析 LLM
+- rematch 每 analysis 最多 2 次；unknown 不计次
+- rematch 429、ContentText 不泄露
+
+**前端命令：**
+
+```bash
+npm --prefix web run test:e2e -- e2e/intake.spec.ts e2e/anchor-index.spec.ts
+```
+
+**实际：** `15 passed`。覆盖：
+
+- 缺少关系时先显示关系选择器，不调用分析接口
+- 选择「男朋友」后提交 `relationship_type=romantic`、`relationship_subject=男朋友`
+- 「其他」输入「婆婆」自动映射为 family，并保留具体关系
+- `anchor_status=needs_relationship` 时无直搜，只显示「补充关系后再匹配」
+- 补充关系后只调用 `/api/anchors/rematch`，不重新调用 `/api/analyses`
+
+**全量回归：**
+
+```bash
+uv run pytest                          # 375 passed, 1 skipped
+uv run ruff check src tests scripts    # All checks passed
+uv run mypy src/mirror_api             # no issues in 27 source files
+npm --prefix web run typecheck         # 通过
+npm --prefix web run build             # Compiled successfully
+npm --prefix web run test:e2e          # 56 passed
+openspec validate relationship-aware-anchor-query --strict  # valid
+```
+
 ## 8. 开屏与退场（ux-onboarding-and-exit）
 
 ### 8.1 开屏时间轴
@@ -278,12 +327,12 @@ npm --prefix web run test:e2e -- e2e/tone.spec.ts e2e/exit-screen.spec.ts
 ### 8.6 全量回归
 
 ```bash
-uv run pytest                          # 347 passed, 1 skipped
+uv run pytest                          # 375 passed, 1 skipped
 uv run ruff check src tests scripts    # All checks passed
-uv run mypy src/mirror_api             # no issues in 24 source files
+uv run mypy src/mirror_api             # no issues in 27 source files
 npm --prefix web run typecheck         # 通过
 npm --prefix web run build             # Compiled successfully
-npm --prefix web run test:e2e          # 52 passed
+npm --prefix web run test:e2e          # 56 passed
 openspec validate --all --strict       # 11 passed
 ```
 

@@ -23,14 +23,17 @@ Content-Type: application/json
 {"facts": "我发了三条消息，对方没有回复", "thoughts": "我觉得他不在乎我"}
 ```
 
-该端点只做确定性预处理，不调用任何 LLM。返回四种状态之一：
+该端点只做确定性预处理，不调用任何 LLM。返回五种状态之一：
 
 | status | 含义 | 关键字段 |
 | --- | --- | --- |
 | `ok` | 可以进入分析 | 无 |
+| `needs_relationship` | 只有「他/她」等代词，缺少关系上下文 | `message` |
 | `needs_revision` | 事实字段含推断语言 | `code`、`message`、`flagged_terms` |
 | `empty_facts` | 事实字段为空或只有空白/表情 | `message` |
 | `crisis` | 命中危机信号，必须短路 | `message`、`hotlines` |
+
+`needs_relationship` 时前端展示关系选择器，用户选择后再提交。关系字段说明见第 3 节。
 
 示例（推断语言）：
 
@@ -80,7 +83,9 @@ Content-Type: application/json
 
 {
   "facts": "我发了三条消息，对方 6 小时没有回复",
-  "thoughts": "我觉得他不在乎我"
+  "thoughts": "我觉得他不在乎我",
+  "relationship_type": "romantic",
+  "relationship_subject": "伴侣"
 }
 ```
 
@@ -91,6 +96,10 @@ Content-Type: application/json
 | `facts` | string | 是 | ≤ 2000 字符 |
 | `thoughts` | string | 是 | ≤ 2000 字符，可为空 |
 | `followup` | string \| null | 否 | ≤ 2000 字符；MVP 前端不发送 |
+| `relationship_type` | enum \| null | 否 | `romantic` / `family` / `work` / `friend` / `stranger` / `unknown` / `other` |
+| `relationship_subject` | string \| null | 否 | ≤ 20 字符；「其他」时必填；用于查询主体 |
+
+`relationship_type=unknown` 时分析仍会执行，但跳过锚点 CLI；返回 `anchor_status=needs_relationship`。
 
 ### 3.1 成功（`200`，`status = "ok"`）
 
@@ -120,6 +129,7 @@ Content-Type: application/json
   },
   "anchor_keywords": ["已读不回"],
   "used_keyword": "已读不回",
+  "anchor_status": "matched",
   "anchor_indexes": [
     {
       "author_name": "林一",
@@ -131,7 +141,7 @@ Content-Type: application/json
 }
 ```
 
-`anchor_keywords` 是后端派生的具体场景词，供前端生成标签；`used_keyword` 是实际传给 CLI `--query` 的字符串，未执行 CLI（没有具体词或配额耗尽）时为 `null`。`anchor_indexes` 只包含 `author_name`、`question_title`、`answer_url` 三个字段，最多 5 条，且只保留 `ContentType == "Answer"` 且通过关系/冲突双轴语义重排的结果。CLI 失败、重排超时或配额耗尽时为空数组，不影响分析响应。
+`anchor_keywords` 是后端派生的具体场景词，供前端生成标签；`used_keyword` 是实际传给 CLI `--query` 的字符串，未执行 CLI（没有具体词或配额耗尽）时为 `null`。`anchor_status` 取值为 `matched` / `no_match` / `needs_relationship`；`needs_relationship` 时不调用 CLI，也不提供直搜。`anchor_indexes` 只包含 `author_name`、`question_title`、`answer_url` 三个字段，最多 5 条，且只保留 `ContentType == "Answer"` 且通过关系/冲突双轴语义重排的结果。CLI 失败、重排超时或配额耗尽时为空数组，不影响分析响应。
 
 成功响应会设置 `Set-Cookie: mirror_session=...; HttpOnly; SameSite=Lax; Max-Age=1800`。Cookie 只保存会话 ID；服务端内存中只有文本指纹、上一轮行动和时间戳，不保存原始输入或分析结果。
 
@@ -188,6 +198,43 @@ Content-Type: application/json
 | `llm_request_rejected` | 其他 4xx 参数/模型不兼容 | `false` |
 
 `retryable: false` 表示原样重试不会成功，前端只显示「返回输入」；`true` 时额外显示「重试」。任何阶段失败都不会返回部分结果。
+
+### 3.7 锚点重匹配
+
+```http
+POST /api/anchors/rematch
+Content-Type: application/json
+
+{
+  "analysis_id": "an_2f1c...",
+  "facts": [{"id": "E-001", "fact": "他一直没有回复"}],
+  "perspectives": [],
+  "relationship_type": "romantic",
+  "relationship_subject": "男朋友"
+}
+```
+
+响应：
+
+```json
+{
+  "anchor_status": "matched",
+  "used_keyword": "男朋友 不回消息",
+  "anchor_keywords": ["男朋友 不回消息"],
+  "anchor_indexes": [
+    {
+      "author_name": "林一",
+      "question_title": "伴侣忙碌时如何沟通",
+      "answer_url": "https://www.zhihu.com/question/123/answer/456"
+    }
+  ]
+}
+```
+
+- 只重跑关键词提取、CLI 与语义重排，不重跑三次分析 LLM。
+- 每个 `analysis_id` 最多 2 次有效重匹配；第 3 次返回 `429`。
+- `relationship_type=unknown` 时不调用 CLI，返回 `anchor_status=needs_relationship`。
+- 不接收、不发送原始 `thoughts`。
 
 ## 4. 422 与 502 的区别
 
