@@ -39,6 +39,7 @@ export default function AnalysisResult({
     setRematchError(null);
     try {
       await onRematch(context);
+      setRelationshipOpen(false);
     } catch {
       setRematchError("重新匹配失败，请稍后重试。");
     } finally {
@@ -85,71 +86,85 @@ export default function AnalysisResult({
       <ActionCard action={data.action} />
 
       <div className="anchor-index-entry">
-        {indexes.length > 0 ? (
+        {relationshipOpen ? (
           <>
-            <button
-              type="button"
-              className="anchor-index-trigger"
-              data-testid="anchor-index-trigger"
-              onClick={() => setIndexPanelOpen(true)}
-            >
-              有人走过类似的路
-            </button>
-
-            {indexPanelOpen ? (
-              <AnchorIndexPanel
-                indexes={indexes}
-                keywords={keywords}
-                onClose={() => setIndexPanelOpen(false)}
-              />
+            <RelationshipPicker
+              message="修改关系后，只会重新匹配锚点，不会重新分析。"
+              submitLabel="重新匹配锚点"
+              busy={rematchBusy}
+              onSubmit={(context) => {
+                void handleRematch(context);
+              }}
+              onCancel={() => setRelationshipOpen(false)}
+            />
+            {rematchError ? (
+              <p className="notice" data-testid="rematch-error" role="alert">
+                {rematchError}
+              </p>
             ) : null}
           </>
-        ) : anchorStatus === "needs_relationship" ? (
-          relationshipOpen ? (
-            <>
-              <RelationshipPicker
-                message="补充关系后，才能匹配到更接近的真实经历。"
-                submitLabel="重新匹配锚点"
-                busy={rematchBusy}
-                onSubmit={(context) => {
-                  void handleRematch(context);
-                }}
-                onCancel={() => setRelationshipOpen(false)}
-              />
-              {rematchError ? (
-                <p className="notice" data-testid="rematch-error" role="alert">
-                  {rematchError}
+        ) : (
+          <>
+            {indexes.length > 0 ? (
+              <>
+                <button
+                  type="button"
+                  className="anchor-index-trigger"
+                  data-testid="anchor-index-trigger"
+                  onClick={() => setIndexPanelOpen(true)}
+                >
+                  有人走过类似的路
+                </button>
+
+                {indexPanelOpen ? (
+                  <AnchorIndexPanel
+                    indexes={indexes}
+                    keywords={keywords}
+                    onClose={() => setIndexPanelOpen(false)}
+                  />
+                ) : null}
+              </>
+            ) : anchorStatus === "needs_relationship" ? (
+              <div className="anchor-relationship-needed">
+                <p className="anchor-index-empty">
+                  先补充关系，才能判断哪条经历与你的处境真正相似。
                 </p>
-              ) : null}
-            </>
-          ) : (
-            <div className="anchor-relationship-needed">
-              <p className="anchor-index-empty">
-                先补充关系，才能判断哪条经历与你的处境真正相似。
-              </p>
+                <button
+                  type="button"
+                  className="anchor-index-trigger"
+                  data-testid="anchor-relationship-prompt"
+                  onClick={() => setRelationshipOpen(true)}
+                >
+                  补充关系后再匹配
+                </button>
+              </div>
+            ) : usedKeyword ? (
               <button
                 type="button"
-                className="anchor-index-trigger"
-                data-testid="anchor-relationship-prompt"
-                onClick={() => setRelationshipOpen(true)}
+                className="anchor-index-fallback"
+                data-testid="anchor-index-fallback"
+                onClick={() => openInNewTab(zhihuSearchUrl(usedKeyword))}
               >
-                补充关系后再匹配
+                {fallbackMessage(usedKeyword)}
               </button>
-            </div>
-          )
-        ) : usedKeyword ? (
-          <button
-            type="button"
-            className="anchor-index-fallback"
-            data-testid="anchor-index-fallback"
-            onClick={() => openInNewTab(zhihuSearchUrl(usedKeyword))}
-          >
-            {fallbackMessage(usedKeyword)}
-          </button>
-        ) : (
-          <p className="anchor-index-empty" data-testid="anchor-index-empty">
-            暂时没有找到完全匹配的经历。
-          </p>
+            ) : (
+              <p className="anchor-index-empty" data-testid="anchor-index-empty">
+                暂时没有找到完全匹配的经历。
+              </p>
+            )}
+
+            {anchorStatus !== "needs_relationship" ? (
+              <button
+                type="button"
+                className="anchor-relationship-edit"
+                data-testid="anchor-relationship-edit"
+                onClick={() => setRelationshipOpen(true)}
+                disabled={!onRematch}
+              >
+                关系不对？修改
+              </button>
+            ) : null}
+          </>
         )}
       </div>
     </section>

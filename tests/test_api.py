@@ -48,6 +48,25 @@ def test_validate_relationship_required(client, fake_llm):
     assert fake_llm.calls == []
 
 
+def test_comparison_friend_does_not_auto_detect_relationship(client, fake_llm):
+    response = client.post(
+        "/api/intake/validate",
+        json={
+            "facts": (
+                "我发烧了，给他发微信让他带药。他隔了 3 个小时才回，"
+                "说在打游戏。今天他发小让他修电脑，他立刻秒回。"
+            ),
+            "thoughts": (
+                "我生病了他不管，别人电脑坏了他跑得比谁都快。"
+                "我在他心里连个普通朋友都不如。"
+            ),
+        },
+    )
+
+    assert response.json()["status"] == "needs_relationship"
+    assert fake_llm.calls == []
+
+
 def test_analyze_relationship_required_does_not_call_llm(client, fake_llm):
     response = client.post(
         "/api/analyses",

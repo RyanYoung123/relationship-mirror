@@ -6,12 +6,12 @@
 
 | 命令 | 结果 |
 | --- | --- |
-| `uv run pytest` | `375 passed, 1 skipped in 1.95s` |
+| `uv run pytest` | `379 passed, 1 skipped in 1.97s` |
 | `uv run ruff check src tests scripts` | `All checks passed!` |
 | `uv run mypy src/mirror_api` | `Success: no issues found in 27 source files` |
 | `npm --prefix web run typecheck` | 无输出（通过） |
 | `npm --prefix web run build` | `Compiled successfully`，路由含 `/` |
-| `npm --prefix web run test:e2e` | `56 passed` |
+| `npm --prefix web run test:e2e` | `57 passed` |
 
 ## 1. 事实提取的纯净性
 
@@ -153,13 +153,13 @@ zhihu-cli.exe search zhihu --query 冷暴力 --count 5
 ### 7.4 全量回归
 
 ```bash
-uv run pytest                          # 375 passed, 1 skipped
+uv run pytest                          # 379 passed, 1 skipped
 uv run ruff check src tests scripts    # All checks passed
 uv run mypy src/mirror_api             # no issues in 27 source files
 npm --prefix web run typecheck         # 通过
 npm --prefix web run build             # Compiled successfully
-npm --prefix web run test:e2e          # 56 passed
-openspec validate relationship-aware-anchor-query --strict  # valid
+npm --prefix web run test:e2e          # 57 passed
+openspec validate --all --strict       # 10 passed
 ```
 
 ### 7.5 具体关键词与 used_keyword（concrete-anchor-keywords）
@@ -245,7 +245,7 @@ uv run pytest tests/test_relationship.py tests/test_rematch_limiter.py \
   tests/test_anchor_rerank.py tests/test_api.py -q
 ```
 
-**实际：** `101 passed`。覆盖：
+**实际：** `105 passed`。覆盖：
 
 - facts 显式「男朋友」不返回 `needs_relationship`
 - 只有「他」时返回 `needs_relationship`，不调用 LLM
@@ -264,24 +264,25 @@ uv run pytest tests/test_relationship.py tests/test_rematch_limiter.py \
 npm --prefix web run test:e2e -- e2e/intake.spec.ts e2e/anchor-index.spec.ts
 ```
 
-**实际：** `15 passed`。覆盖：
+**实际：** `16 passed`。覆盖：
 
 - 缺少关系时先显示关系选择器，不调用分析接口
 - 选择「男朋友」后提交 `relationship_type=romantic`、`relationship_subject=男朋友`
 - 「其他」输入「婆婆」自动映射为 family，并保留具体关系
 - `anchor_status=needs_relationship` 时无直搜，只显示「补充关系后再匹配」
 - 补充关系后只调用 `/api/anchors/rematch`，不重新调用 `/api/analyses`
+- 关系已匹配时仍可「关系不对？修改」并只 rematch
 
 **全量回归：**
 
 ```bash
-uv run pytest                          # 375 passed, 1 skipped
+uv run pytest                          # 379 passed, 1 skipped
 uv run ruff check src tests scripts    # All checks passed
 uv run mypy src/mirror_api             # no issues in 27 source files
 npm --prefix web run typecheck         # 通过
 npm --prefix web run build             # Compiled successfully
-npm --prefix web run test:e2e          # 56 passed
-openspec validate relationship-aware-anchor-query --strict  # valid
+npm --prefix web run test:e2e          # 57 passed
+openspec validate --all --strict       # 10 passed
 ```
 
 ## 8. 开屏与退场（ux-onboarding-and-exit）
@@ -327,13 +328,13 @@ npm --prefix web run test:e2e -- e2e/tone.spec.ts e2e/exit-screen.spec.ts
 ### 8.6 全量回归
 
 ```bash
-uv run pytest                          # 375 passed, 1 skipped
+uv run pytest                          # 379 passed, 1 skipped
 uv run ruff check src tests scripts    # All checks passed
 uv run mypy src/mirror_api             # no issues in 27 source files
 npm --prefix web run typecheck         # 通过
 npm --prefix web run build             # Compiled successfully
-npm --prefix web run test:e2e          # 56 passed
-openspec validate --all --strict       # 11 passed
+npm --prefix web run test:e2e          # 57 passed
+openspec validate --all --strict       # 10 passed
 ```
 
 ## 9. 结论

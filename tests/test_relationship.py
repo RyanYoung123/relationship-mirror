@@ -29,6 +29,34 @@ def test_ambiguous_relationship_returns_none():
     assert detect_relationship("同事和男朋友都没有回复", "") is None
 
 
+def test_comparison_does_not_become_friend():
+    facts = (
+        "昨天晚上我发烧到 38 度，给他发微信想让他下班顺路带盒退烧药。"
+        "他隔了 3 个小时才回，说刚在打游戏没看手机。"
+        "结果今天中午，他发小给他发消息说电脑坏了，他立刻秒回。"
+    )
+    thoughts = (
+        "我觉得他根本不爱我。我生病了他不管，去打游戏；别人电脑坏了，他跑得比谁都快。"
+        "这就是典型的双标，说明我在他心里连个普通朋友都不如。"
+    )
+
+    assert detect_relationship(facts, thoughts) is None
+
+
+def test_third_party_friend_is_not_user_relationship():
+    assert detect_relationship("他发小给他发消息说电脑坏了", "") is None
+    assert detect_relationship("他朋友让他去修电脑", "") is None
+
+
+def test_first_person_and_copula_are_high_confidence():
+    assert detect_relationship("我男朋友一直没有回复", "") == RelationshipContext(
+        "romantic", "男朋友"
+    )
+    assert detect_relationship("他是我男朋友", "") == RelationshipContext(
+        "romantic", "男朋友"
+    )
+
+
 def test_explicit_unknown_is_allowed():
     context = resolve_relationship(
         facts="他一直没有回复",

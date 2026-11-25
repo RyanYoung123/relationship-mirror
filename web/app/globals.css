@@ -486,6 +486,23 @@ textarea {
   gap: 10px;
 }
 
+.anchor-relationship-edit {
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  display: block;
+  font-size: 13px;
+  margin-top: 10px;
+  padding: 0;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.anchor-relationship-edit:hover {
+  color: var(--ink);
+}
+
 .relationship-picker {
   background: var(--surface);
   border: 1px solid var(--line);

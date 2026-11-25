@@ -7,6 +7,7 @@ is ambiguous so the caller can ask the user.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Literal
 
@@ -100,24 +101,48 @@ _CANONICAL_SUBJECTS: dict[RelationshipType, str] = {
     "stranger": "陌生人",
 }
 
+_TERM_TO_TYPE: dict[str, RelationshipType] = dict(_TERMS)
+_TERM_PATTERN = "|".join(
+    re.escape(term) for term, _ in sorted(_TERMS, key=lambda item: len(item[0]), reverse=True)
+)
+_FIRST_PERSON = re.compile(rf"我(?:的)?\s*({_TERM_PATTERN})")
+_COPULA = re.compile(rf"(?:他|她)\s*(?:是|就是|是我(?:的)?)\s*({_TERM_PATTERN})")
+_BARE_AFTER_BOUNDARY = re.compile(
+    rf"(?:^|[。！？；，,、]|和|与|跟)\s*({_TERM_PATTERN})"
+)
 
-def _matches(text: str) -> list[tuple[int, int, str, RelationshipType]]:
+
+def _collect_matches(
+    text: str,
+    *,
+    allow_bare: bool,
+) -> list[tuple[int, int, str, RelationshipType]]:
+    patterns = [_FIRST_PERSON, _COPULA]
+    if allow_bare:
+        patterns.append(_BARE_AFTER_BOUNDARY)
+
     found: list[tuple[int, int, str, RelationshipType]] = []
-    occupied: list[tuple[int, int]] = []
-    for term, relation_type in _TERMS:
-        start = text.find(term)
-        if start < 0:
-            continue
-        end = start + len(term)
-        if any(start < taken_end and end > taken_start for taken_start, taken_end in occupied):
-            continue
-        occupied.append((start, end))
-        found.append((start, -len(term), term, relation_type))
+    seen_spans: set[tuple[int, int]] = set()
+    for pattern in patterns:
+        for match in pattern.finditer(text):
+            term = match.group(1)
+            start = match.start(1)
+            span = (start, start + len(term))
+            if span in seen_spans:
+                continue
+            seen_spans.add(span)
+            relation_type = _TERM_TO_TYPE.get(term)
+            if relation_type is not None:
+                found.append((start, -len(term), term, relation_type))
     return found
 
 
-def _context_from_text(text: str) -> RelationshipContext | None:
-    matches = _matches(text)
+def _context_from_text(
+    text: str,
+    *,
+    allow_bare: bool,
+) -> RelationshipContext | None:
+    matches = _collect_matches(text, allow_bare=allow_bare)
     if not matches:
         return None
 
@@ -125,8 +150,7 @@ def _context_from_text(text: str) -> RelationshipContext | None:
     if len(types) > 1:
         return None
 
-    start, _, subject, relation_type = min(matches)
-    del start
+    _, _, subject, relation_type = min(matches)
     return RelationshipContext(relation_type, subject)
 
 
@@ -134,11 +158,16 @@ def detect_relationship(
     facts: str,
     thoughts: str,
 ) -> RelationshipContext | None:
-    """Use facts first; fall back to explicit relationship nouns in thoughts."""
-    from_facts = _context_from_text(facts)
+    """Detect only high-confidence, target-attributed relationship statements.
+
+    Facts may contain a relationship term as a subject (``男朋友一直没有回复``).
+    Thoughts only count when they use a first-person possessive or an explicit
+    copula, so comparisons such as ``普通朋友都不如`` are ignored.
+    """
+    from_facts = _context_from_text(facts, allow_bare=True)
     if from_facts is not None:
         return from_facts
-    return _context_from_text(thoughts)
+    return _context_from_text(thoughts, allow_bare=False)
 
 
 def canonical_subject(relationship_type: RelationshipType) -> str | None:

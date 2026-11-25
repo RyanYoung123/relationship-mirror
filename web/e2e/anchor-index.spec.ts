@@ -165,6 +165,32 @@ test("补充关系后只调用 rematch 并更新索引", async ({ page }) => {
   expect(rematchCalls).toBe(1);
 });
 
+test("关系已匹配时仍可修改关系并只调用 rematch", async ({ page }) => {
+  let analyzeCalls = 0;
+  let rematchCalls = 0;
+  await page.route("**/api/intake/validate", (route) =>
+    route.fulfill({ json: { status: "ok" } }),
+  );
+  await page.route("**/api/analyses", (route) => {
+    analyzeCalls += 1;
+    return route.fulfill({ json: okResponse });
+  });
+  await page.route("**/api/anchors/rematch", (route) => {
+    rematchCalls += 1;
+    return route.fulfill({ json: rematchResponse });
+  });
+  await page.goto("/");
+  await fillAndSubmit(page);
+
+  await page.getByTestId("anchor-relationship-edit").click();
+  await page.getByTestId("relationship-option-boyfriend").click();
+  await page.getByTestId("relationship-submit").click();
+
+  await expect(page.getByTestId("anchor-index-trigger")).toBeVisible();
+  expect(analyzeCalls).toBe(1);
+  expect(rematchCalls).toBe(1);
+});
+
 test("Escape 关闭索引面板", async ({ page }) => {
   await openResult(page);
   await page.getByTestId("anchor-index-trigger").click();
