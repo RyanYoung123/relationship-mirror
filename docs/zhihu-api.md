@@ -41,7 +41,7 @@ C:\Users\luffy\AppData\Local\ZhihuCLI\current\zhihu-cli.exe search zhihu --query
 6. 执行一次批量语义重排，只保留关系类型和冲突性质都匹配的候选。
 7. 将 `anchor_status`、`anchor_keywords`、`used_keyword` 与 `anchor_indexes` 放入分析响应。
 
-没有具体关键词或配额耗尽时不调用 CLI，`used_keyword = null`；CLI 失败时若已经发送过查询，`used_keyword` 仍保留实际词。语义重排失败或超时时，`anchor_indexes` 为空，分析仍返回 200。
+没有具体关键词或配额耗尽时不调用 CLI，`used_keyword = null`、`anchor_status=no_match`；CLI 失败时若已经发送过查询，`used_keyword` 仍保留实际词，`anchor_status=error`。语义重排失败或超时时，`anchor_indexes` 为空、`anchor_status=error`，分析仍返回 200。
 
 ### 3.1 关系上下文与重匹配
 
@@ -77,15 +77,18 @@ CLI 的 stdout 约定为 UTF-8 JSON，真实搜索响应形如 `Data.Items[]`。
 | 场景 | 行为 |
 | --- | --- |
 | `ZHIHU_CLI_COMMAND` 为空 | 回退 `zhihu-cli` 并记录警告 |
-| CLI 不存在 / 不可执行 | 记录警告，返回空索引 |
-| 非 0 退出码 | 记录返回码，返回空索引 |
-| 超过 3 秒 | 记录超时，返回空索引 |
-| 输出不可解析 | 记录警告，返回空索引 |
-| 每日配额耗尽 | 不再执行 CLI，返回空索引 |
+| CLI 不存在 / 不可执行 | 记录异常类型，返回空索引、`error` |
+| 非 0 退出码 | 记录异常类型，返回空索引、`error` |
+| 超过 3 秒 | 记录异常类型，返回空索引、`error` |
+| 输出不可解析 | 记录异常类型，返回空索引、`error` |
+| 语义重排失败 / 超时 | 返回空索引、`error` |
+| 每日配额耗尽 | 不再执行 CLI，返回空索引、`no_match` |
+| 没有具体关键词 | 不执行 CLI，`used_keyword=null`、`no_match` |
+| 成功但没有候选 | 返回空索引、`no_match` |
 | `relationship_type=unknown` | 不执行 CLI，返回 `needs_relationship` |
 | rematch 超过 2 次 | 不执行 CLI，返回 429 |
 
-以上情况分析接口仍返回 200，其他字段不受影响。`anchor_status=needs_relationship` 时前端只显示「补充关系后再匹配」；`no_match` 且 `used_keyword` 非空时才展示直搜。
+以上情况分析接口仍返回 200，其他字段不受影响。`needs_relationship` 时前端只显示「补充关系后再匹配」；`no_match` 显示话题推荐，`used_keyword` 非空时才展示次级直搜；`error` 显示固定加粗善意降级，不展示错误码、红色警告或直搜。
 
 ## 6. 隐私
 

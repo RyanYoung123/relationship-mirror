@@ -101,6 +101,8 @@ Content-Type: application/json
 
 `relationship_type=unknown` 时分析仍会执行，但跳过锚点 CLI；返回 `anchor_status=needs_relationship`。
 
+未提供 `relationship_type` 时，后端先做确定性关系识别。高置信度目标（如「我借给好朋友」「同组的老员工」「他是我朋友」）直接使用，不调用 LLM；无法确定、多个类型冲突或仅低置信度裸提及时，可调用一次结构化关系解析器，返回 `relationship_type`、`relationship_subject`、`evidence`、`confidence`。`evidence` 必须是输入原文子串，低于阈值或解析失败时回退 `needs_relationship`。
+
 ### 3.1 成功（`200`，`status = "ok"`）
 
 ```json
@@ -130,6 +132,7 @@ Content-Type: application/json
   "anchor_keywords": ["已读不回"],
   "used_keyword": "已读不回",
   "anchor_status": "matched",
+  "anchor_topic": "romantic",
   "anchor_indexes": [
     {
       "author_name": "林一",
@@ -141,7 +144,18 @@ Content-Type: application/json
 }
 ```
 
-`anchor_keywords` 是后端派生的具体场景词，供前端生成标签；`used_keyword` 是实际传给 CLI `--query` 的字符串，未执行 CLI（没有具体词或配额耗尽）时为 `null`。`anchor_status` 取值为 `matched` / `no_match` / `needs_relationship`；`needs_relationship` 时不调用 CLI，也不提供直搜。`anchor_indexes` 只包含 `author_name`、`question_title`、`answer_url` 三个字段，最多 5 条，且只保留 `ContentType == "Answer"` 且通过关系/冲突双轴语义重排的结果。CLI 失败、重排超时或配额耗尽时为空数组，不影响分析响应。
+`anchor_keywords` 是后端派生的具体场景词，供前端生成标签；`used_keyword` 是实际传给 CLI `--query` 的字符串，未执行 CLI（没有具体词或配额耗尽）时为 `null`。`anchor_status` 取值为 `matched` / `no_match` / `needs_relationship` / `error`：
+
+| 状态 | 含义 | 前端 |
+| --- | --- | --- |
+| `matched` | 检索并重排后保留候选 | 显示索引入口 |
+| `no_match` | 检索成功但没有候选，或配额耗尽/无关键词 | 空态主句 + 话题推荐；有 `used_keyword` 时次级直搜 |
+| `needs_relationship` | 关系未知，未调用 CLI | 只显示「补充关系后再匹配」 |
+| `error` | CLI 或语义重排技术异常 | 固定加粗善意降级，无错误码、红色警告或直搜 |
+
+`needs_relationship` 时不调用 CLI，也不提供直搜。`anchor_indexes` 只包含 `author_name`、`question_title`、`answer_url` 三个字段，最多 5 条，且只保留 `ContentType == "Answer"` 且通过关系/冲突双轴语义重排的结果。技术异常时 `anchor_indexes` 为空、`used_keyword` 保留实际查询词，但分析响应仍为 200。
+
+`anchor_topic` 是可选话题枚举：`romantic` / `family` / `work` / `friend` / `stranger` / `general` / `friend_debt` / `work_credit`。已知关系且锚点不是 `error` / `needs_relationship` 时返回对应值；当显式冲突域为 `debt` 时返回 `friend_debt`，为 `work_credit` 时返回 `work_credit`，否则沿用关系类型话题。`needs_relationship`、`error` 时为 `null`；旧缓存缺少字段时前端按 `general` 处理。该字段只用于空态话题推荐，不替代 `used_keyword`。
 
 成功响应会设置 `Set-Cookie: mirror_session=...; HttpOnly; SameSite=Lax; Max-Age=1800`。Cookie 只保存会话 ID；服务端内存中只有文本指纹、上一轮行动和时间戳，不保存原始输入或分析结果。
 
@@ -219,6 +233,7 @@ Content-Type: application/json
 ```json
 {
   "anchor_status": "matched",
+  "anchor_topic": "romantic",
   "used_keyword": "男朋友 不回消息",
   "anchor_keywords": ["男朋友 不回消息"],
   "anchor_indexes": [
@@ -232,8 +247,10 @@ Content-Type: application/json
 ```
 
 - 只重跑关键词提取、CLI 与语义重排，不重跑三次分析 LLM。
-- 每个 `analysis_id` 最多 2 次有效重匹配；第 3 次返回 `429`。
-- `relationship_type=unknown` 时不调用 CLI，返回 `anchor_status=needs_relationship`。
+- 每个 `analysis_id` 最多 2 次有效重匹配；失败的 rematch 仍计数，第 3 次返回 `429`。
+- `relationship_type=unknown` 时不调用 CLI、不计数，返回 `anchor_status=needs_relationship`、`anchor_topic=null`。
+- CLI/rerank 技术异常返回 `anchor_status=error`、`anchor_topic=null`，响应仍为 200。
+- 已知关系的成功/空结果 rematch 会返回对应 `anchor_topic`。
 - 不接收、不发送原始 `thoughts`。
 
 ## 4. 422 与 502 的区别
@@ -258,6 +275,8 @@ Content-Type: application/json
 | `ZHIHU_CLI_LIMIT` | `5` | CLI `--count` 参数，1–10 |
 | `MIRROR_ANCHOR_RERANK_ENABLED` | `true` | 是否执行语义重排 |
 | `MIRROR_ANCHOR_RERANK_TIMEOUT_SECONDS` | `5` | 语义重排超时 |
+| `MIRROR_RELATIONSHIP_LLM_TIMEOUT_SECONDS` | `2` | 低置信度关系解析超时 |
+| `MIRROR_RELATIONSHIP_LLM_MIN_CONFIDENCE` | `0.7` | 关系解析最低置信度 |
 
 ## 6. curl 示例
 
@@ -277,5 +296,8 @@ curl -s http://localhost:8000/api/analyses \
 ## 7. 隐私约束
 
 - 不写数据库、不写用户数据文件。
-- 日志只包含分析 ID、阶段、状态与耗时；不记录原始输入或事实/解读正文。
+- 日志只包含分析 ID、阶段、状态与耗时；不记录原始输入、事实/解读正文、关键词、stdout 或 stderr。
 - 会话只存在进程内存中，进程重启即清空。
+- 前端结果只存在 `sessionStorage` 的当前页面会话缓存；刷新不恢复旧结果并清除 `mirror:last-result`，关闭标签页即销毁。
+- 输入页「数据与隐私说明」弹窗固定展示：不保存输入、刷新即焚、索引与跳转。
+- 「清空并重新开始」清除输入与 `mirror:last-result`，保留 `mirror:splash-seen`。

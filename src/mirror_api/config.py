@@ -40,6 +40,11 @@ class Settings(BaseSettings):
     )
     anchor_rerank_enabled: bool = True
     anchor_rerank_timeout_seconds: float = Field(default=5.0, gt=0)
+    anchor_conflict_llm_enabled: bool = True
+    anchor_conflict_llm_timeout_seconds: float = Field(default=2.0, gt=0)
+    anchor_conflict_llm_min_confidence: float = Field(default=0.7, ge=0, le=1)
+    relationship_llm_timeout_seconds: float = Field(default=2.0, gt=0)
+    relationship_llm_min_confidence: float = Field(default=0.7, ge=0, le=1)
 
 
 __all__ = ["Settings"]

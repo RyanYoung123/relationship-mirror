@@ -1,12 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import ActionCard from "@/components/ActionCard";
 import AnchorIndexPanel from "@/components/AnchorIndexPanel";
+import EvidenceConnection from "@/components/EvidenceConnection";
 import FactList from "@/components/FactList";
 import PerspectiveCard from "@/components/PerspectiveCard";
 import RelationshipPicker from "@/components/RelationshipPicker";
-import { fallbackMessage, zhihuSearchUrl } from "@/lib/anchorTags";
+import TelescopeIllustration from "@/components/TelescopeIllustration";
+import { anchorTopicLink, zhihuSearchUrl } from "@/lib/anchorTags";
 import { openInNewTab } from "@/lib/external";
 import type { OkResponse, RelationshipContextInput } from "@/lib/types";
 
@@ -21,6 +23,7 @@ export default function AnalysisResult({
 }: AnalysisResultProps) {
   const [highlightedIds, setHighlightedIds] = useState<Set<string>>(new Set());
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const resultGridRef = useRef<HTMLDivElement>(null);
   const [indexPanelOpen, setIndexPanelOpen] = useState(false);
   const [relationshipOpen, setRelationshipOpen] = useState(false);
   const [rematchBusy, setRematchBusy] = useState(false);
@@ -30,6 +33,10 @@ export default function AnalysisResult({
   const keywords = data.anchor_keywords ?? [];
   const usedKeyword = data.used_keyword?.trim() ?? "";
   const anchorStatus = data.anchor_status ?? "no_match";
+  const topicLink = anchorTopicLink(data.anchor_topic);
+  const selectedPerspective = data.perspectives.find(
+    (perspective) => perspective.id === selectedId,
+  );
 
   async function handleRematch(context: RelationshipContextInput): Promise<void> {
     if (!onRematch) {
@@ -62,7 +69,7 @@ export default function AnalysisResult({
         左边是事实，右边是基于事实的推演。点击任一视角，可以查看它引用了哪些事实。
       </p>
 
-      <div className="result-grid">
+      <div className="result-grid" ref={resultGridRef}>
         <section className="panel">
           <h2>事实</h2>
           <FactList facts={data.facts} highlightedIds={highlightedIds} />
@@ -81,6 +88,12 @@ export default function AnalysisResult({
             ))}
           </div>
         </section>
+
+        <EvidenceConnection
+          perspectiveId={selectedId}
+          evidenceIds={selectedPerspective?.evidence_ids ?? []}
+          containerRef={resultGridRef}
+        />
       </div>
 
       <ActionCard action={data.action} />
@@ -105,7 +118,29 @@ export default function AnalysisResult({
           </>
         ) : (
           <>
-            {indexes.length > 0 ? (
+            {anchorStatus === "needs_relationship" ? (
+              <div className="anchor-relationship-needed">
+                <p className="anchor-index-empty">
+                  先补充关系，才能判断哪条经历与你的处境真正相似。
+                </p>
+                <button
+                  type="button"
+                  className="anchor-index-trigger"
+                  data-testid="anchor-relationship-prompt"
+                  onClick={() => setRelationshipOpen(true)}
+                >
+                  补充关系后再匹配
+                </button>
+              </div>
+            ) : anchorStatus === "error" ? (
+              <p className="anchor-index-error" data-testid="anchor-index-error">
+                暂时无法连接真实世界。
+                <br />
+                但在向外寻找答案之前，请先看看镜子里的自己。
+                <br />
+                因为别人的经历只是参考，而你对自己诚实的觉察，才是改变这一切的起点。
+              </p>
+            ) : indexes.length > 0 ? (
               <>
                 <button
                   type="button"
@@ -124,33 +159,34 @@ export default function AnalysisResult({
                   />
                 ) : null}
               </>
-            ) : anchorStatus === "needs_relationship" ? (
-              <div className="anchor-relationship-needed">
-                <p className="anchor-index-empty">
-                  先补充关系，才能判断哪条经历与你的处境真正相似。
+            ) : (
+              <div className="anchor-empty-state">
+                <TelescopeIllustration />
+                <p
+                  className="anchor-index-empty"
+                  data-testid="anchor-index-empty"
+                >
+                  暂时没有找到完全同频的经历。但真实的答案，往往在知乎的讨论里。
                 </p>
                 <button
                   type="button"
-                  className="anchor-index-trigger"
-                  data-testid="anchor-relationship-prompt"
-                  onClick={() => setRelationshipOpen(true)}
+                  className="anchor-topic-cta"
+                  data-testid="anchor-topic-cta"
+                  onClick={() => openInNewTab(topicLink.url)}
                 >
-                  补充关系后再匹配
+                  去「{topicLink.label}」看看
                 </button>
+                {usedKeyword ? (
+                  <button
+                    type="button"
+                    className="anchor-index-fallback"
+                    data-testid="anchor-index-fallback"
+                    onClick={() => openInNewTab(zhihuSearchUrl(usedKeyword))}
+                  >
+                    去知乎搜索「{usedKeyword}」
+                  </button>
+                ) : null}
               </div>
-            ) : usedKeyword ? (
-              <button
-                type="button"
-                className="anchor-index-fallback"
-                data-testid="anchor-index-fallback"
-                onClick={() => openInNewTab(zhihuSearchUrl(usedKeyword))}
-              >
-                {fallbackMessage(usedKeyword)}
-              </button>
-            ) : (
-              <p className="anchor-index-empty" data-testid="anchor-index-empty">
-                暂时没有找到完全匹配的经历。
-              </p>
             )}
 
             {anchorStatus !== "needs_relationship" ? (

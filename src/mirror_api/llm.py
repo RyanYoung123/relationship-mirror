@@ -10,7 +10,14 @@ from openai import APIStatusError, OpenAI, OpenAIError
 
 from mirror_api.config import Settings
 
-Stage = Literal["fact", "interpretation", "action", "anchor_rerank"]
+Stage = Literal[
+    "fact",
+    "interpretation",
+    "action",
+    "anchor_rerank",
+    "conflict_domain",
+    "relationship",
+]
 
 
 @dataclass(frozen=True, slots=True)

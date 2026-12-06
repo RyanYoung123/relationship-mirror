@@ -4,10 +4,13 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Request, Response
 
-from mirror_api.api.intake import decide
+from mirror_api.api.intake import resolve_preflight
 from mirror_api.interpretation import BOUNDARY_NOTICE
 from mirror_api.pipeline import run_analysis
-from mirror_api.relationship import NEEDS_RELATIONSHIP_MESSAGE, resolve_relationship
+from mirror_api.relationship import (
+    NEEDS_RELATIONSHIP_MESSAGE,
+    topic_for_relationship,
+)
 from mirror_api.schemas import (
     AnalyzeRequest,
     AnalyzeResponse,
@@ -32,13 +35,14 @@ def analyse(
     request: Request,
     response: Response,
 ) -> AnalyzeResponse:
-    preflight = decide(
+    preflight, relationship = resolve_preflight(
         IntakeValidateRequest(
             facts=payload.facts,
             thoughts=payload.thoughts,
             relationship_type=payload.relationship_type,
             relationship_subject=payload.relationship_subject,
-        )
+        ),
+        resolver=request.app.state.relationship_resolver,
     )
     if isinstance(preflight, CrisisResponse):
         return preflight
@@ -48,13 +52,6 @@ def analyse(
         return preflight
     if isinstance(preflight, NeedsRelationshipResponse):
         return preflight
-
-    relationship = resolve_relationship(
-        facts=payload.facts,
-        thoughts=payload.thoughts,
-        relationship_type=payload.relationship_type,
-        relationship_subject=payload.relationship_subject,
-    )
     if relationship is None:
         return NeedsRelationshipResponse(message=NEEDS_RELATIONSHIP_MESSAGE)
 
@@ -103,6 +100,11 @@ def analyse(
         anchor_keywords=anchor_result.keywords,
         used_keyword=anchor_result.used_keyword,
         anchor_status=anchor_result.status,
+        anchor_topic=(
+            None
+            if anchor_result.status in {"error", "needs_relationship"}
+            else topic_for_relationship(relationship, anchor_result.conflict)
+        ),
         anchor_indexes=anchor_result.indexes,
         boundary_notice=BOUNDARY_NOTICE,
     )

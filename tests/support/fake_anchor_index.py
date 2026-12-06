@@ -16,11 +16,13 @@ class FakeAnchorIndexService:
         indexes: Sequence[AnchorIndex] | None = None,
         used_keyword: str | None = None,
         status: str = "no_match",
+        conflict: str | None = None,
     ) -> None:
         self.keywords = list(keywords or [])
         self.indexes = list(indexes or [])
         self.used_keyword = used_keyword
         self.status = status
+        self.conflict = conflict
         self.calls: list[tuple[list[Fact], list[Perspective]]] = []
 
     def build(
@@ -44,4 +46,5 @@ class FakeAnchorIndexService:
             used_keyword=used,
             indexes=list(self.indexes),
             status=status,
+            conflict=self.conflict,
         )

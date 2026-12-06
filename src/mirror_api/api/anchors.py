@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException, Request
 from mirror_api.relationship import (
     NEEDS_RELATIONSHIP_MESSAGE,
     resolve_relationship,
+    topic_for_relationship,
 )
 from mirror_api.schemas import AnchorRematchRequest, AnchorRematchResponse
 
@@ -47,6 +48,11 @@ def rematch(
     )
     return AnchorRematchResponse(
         anchor_status=result.status,
+        anchor_topic=(
+            None
+            if result.status in {"error", "needs_relationship"}
+            else topic_for_relationship(relationship, result.conflict)
+        ),
         used_keyword=result.used_keyword,
         anchor_keywords=result.keywords,
         anchor_indexes=result.indexes,

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from mirror_api.schemas import Fact, Perspective
 
-__all__ = ["ABSTRACT_KEYWORDS", "MAX_KEYWORDS", "extract_keywords"]
+__all__ = ["ABSTRACT_KEYWORDS", "MAX_KEYWORDS", "extract_keywords", "normalize_subject"]
 
 MAX_KEYWORDS = 3
 
@@ -54,6 +54,9 @@ _SUBJECTS: tuple[str, ...] = (
     "爸爸",
     "爸妈",
     "家人",
+    "老员工",
+    "好朋友",
+    "好友",
     "朋友",
     "闺蜜",
     "兄弟",
@@ -113,7 +116,62 @@ _SCENE_KEYWORDS: dict[str, str] = {
     "长期忽视": "长期忽视",
     "争吵后沉默": "冷战",
     "反复猜疑": "猜疑",
+    "功劳被抢": "抢功",
+    "借钱不还": "借钱不还",
+    "财务纠纷": "借钱不还",
 }
+
+_SUBJECT_ALIASES = {
+    "好朋友": "朋友",
+    "好友": "朋友",
+    "老员工": "同事",
+}
+
+
+def normalize_subject(subject: str | None) -> str | None:
+    if subject is None:
+        return None
+    return _SUBJECT_ALIASES.get(subject, subject)
+
+
+def _domain_keyword(
+    facts: Sequence[Fact],
+    subject: str | None,
+) -> str | None:
+    text = " ".join(item.fact for item in facts)
+
+    has_debt = any(
+        marker in text for marker in ("借给", "借钱", "欠钱", "欠我", "借了")
+    )
+    has_repayment_conflict = any(
+        marker in text
+        for marker in ("还我", "没还", "不还", "未还", "赖账", "拖着", "手头紧", "催")
+    )
+    if has_debt and has_repayment_conflict:
+        return f"{subject} 借钱不还" if subject else "借钱不还"
+
+    has_credit = any(
+        marker in text for marker in ("功劳", "方案", "项目", "框架", "成果", "汇报", "发言")
+    )
+    has_credit_theft = any(
+        marker in text
+        for marker in (
+            "抢在我前面",
+            "抢了",
+            "冒领",
+            "说成自己",
+            "框架是我搭",
+            "是我搭的",
+            "据为己有",
+            "让新人补充",
+            "新人补充",
+            "先于我发言",
+        )
+    )
+    if has_credit and has_credit_theft:
+        return f"{subject} 抢功" if subject else "抢功"
+
+    return None
 
 
 def _find_subject(text: str) -> str | None:
@@ -139,7 +197,7 @@ def _keyword_for_fact(text: str, relationship_subject: str | None) -> str | None
     if behavior is None:
         return None
 
-    subject = relationship_subject or _find_subject(text)
+    subject = normalize_subject(relationship_subject or _find_subject(text))
     keyword = f"{subject} {behavior}" if subject else behavior
     return None if keyword in ABSTRACT_KEYWORDS else keyword
 
@@ -152,9 +210,20 @@ def extract_keywords(
 ) -> list[str]:
     """Return up to three concrete, deduplicated keywords in first-seen order."""
     keywords: list[str] = []
+    subject = normalize_subject(relationship_subject)
+    if subject is None:
+        subject = normalize_subject(
+            _find_subject(" ".join(item.fact for item in facts))
+        )
+
+    domain = _domain_keyword(facts, subject)
+    if domain and domain not in keywords:
+        keywords.append(domain)
+        if len(keywords) >= MAX_KEYWORDS:
+            return keywords
 
     for item in facts:
-        keyword = _keyword_for_fact(item.fact, relationship_subject)
+        keyword = _keyword_for_fact(item.fact, subject)
         if keyword and keyword not in keywords:
             keywords.append(keyword)
             if len(keywords) >= MAX_KEYWORDS:
@@ -163,8 +232,8 @@ def extract_keywords(
     for perspective in perspectives:
         for tag in perspective.scene_tags:
             keyword = _SCENE_KEYWORDS.get(tag)
-            if relationship_subject:
-                keyword = f"{relationship_subject} {keyword}" if keyword else None
+            if subject:
+                keyword = f"{subject} {keyword}" if keyword else None
             if keyword and keyword not in keywords:
                 keywords.append(keyword)
                 if len(keywords) >= MAX_KEYWORDS:

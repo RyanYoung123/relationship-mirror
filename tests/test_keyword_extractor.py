@@ -1,5 +1,6 @@
 """Deterministic concrete keyword extraction for Zhihu CLI search."""
 
+from mirror_api.conflict_domain import conflict_from_keywords
 from mirror_api.keyword_extractor import extract_keywords
 from mirror_api.schemas import Fact, Perspective
 
@@ -124,6 +125,62 @@ def test_never_returns_raw_fact_text():
 
     assert keywords == []
     assert raw not in keywords
+
+
+def test_extracts_friend_debt_and_normalizes_subject():
+    facts = [
+        fact("我半年前借给好朋友 5000 块钱，他说下个月就还"),
+        fact("昨天我发微信问能不能把钱还我"),
+        fact("他说最近手头紧，我又不是不还你"),
+    ]
+
+    assert extract_keywords(facts, [], relationship_subject="好朋友") == [
+        "朋友 借钱不还"
+    ]
+
+
+def test_deterministic_keywords_map_to_conflict_domains():
+    debt = extract_keywords(
+        [
+            fact("我半年前借给好朋友 5000 块钱"),
+            fact("昨天我发微信问能不能把钱还我"),
+        ],
+        [],
+        relationship_subject="好朋友",
+    )
+    credit = extract_keywords(
+        [fact("同事抢了我的项目功劳")],
+        [],
+    )
+
+    assert conflict_from_keywords(debt) == "debt"
+    assert conflict_from_keywords(credit) == "work_credit"
+    assert conflict_from_keywords(["伴侣 不回消息"]) is None
+    assert conflict_from_keywords([]) is None
+
+
+def test_extracts_workplace_credit_theft_and_normalizes_subject():
+    facts = [
+        fact("同组的老员工直接抢在我前面发言"),
+        fact("他说方案框架是他搭的，细节让新人补充"),
+        fact("领导听了频频点头"),
+    ]
+
+    assert extract_keywords(facts, [], relationship_subject="老员工") == [
+        "同事 抢功"
+    ]
+
+
+def test_repayment_without_conflict_is_not_debt():
+    facts = [fact("我借给朋友 5000 块钱，他按时还了")]
+
+    assert extract_keywords(facts, []) == []
+
+
+def test_sharing_a_framework_is_not_credit_theft():
+    facts = [fact("同事分享了方案框架，我也补充了细节")]
+
+    assert extract_keywords(facts, []) == []
 
 
 def test_empty_inputs_return_empty_list():

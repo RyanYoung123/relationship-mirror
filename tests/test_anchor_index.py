@@ -13,6 +13,7 @@ from mirror_api.anchor_index import (
     sanitize_results,
 )
 from mirror_api.cli_quota import DailyQuota
+from mirror_api.conflict_domain import ConflictResolution
 from mirror_api.relationship import RelationshipContext
 from mirror_api.schemas import AnchorIndex, Fact, Perspective
 from mirror_api.zhihu_cli import ZhihuCLIError
@@ -282,6 +283,7 @@ class FakeReranker:
         self.keep_ids = keep_ids
         self.error = error
         self.calls: list[tuple[list[Fact], list[AnchorCandidate]]] = []
+        self.conflicts: list[str | None] = []
 
     def rerank(
         self,
@@ -290,14 +292,37 @@ class FakeReranker:
         *,
         relationship_type: str | None = None,
         relationship_subject: str | None = None,
+        conflict: str | None = None,
     ) -> list[AnchorCandidate]:
         self.calls.append((list(facts), list(candidates)))
+        self.conflicts.append(conflict)
         if self.error is not None:
             raise self.error
         keep = self.keep_ids
         if keep is None:
             return list(candidates)
         return [candidate for candidate in candidates if candidate.id in keep]
+
+
+class FakeDomainResolver:
+    def __init__(
+        self,
+        resolution: ConflictResolution | None = None,
+        error: Exception | None = None,
+    ) -> None:
+        self.resolution = resolution
+        self.error = error
+        self.calls: list[tuple[list[Fact], list[Perspective]]] = []
+
+    def resolve(
+        self,
+        facts: Sequence[Fact],
+        perspectives: Sequence[Perspective],
+    ) -> ConflictResolution | None:
+        self.calls.append((list(facts), list(perspectives)))
+        if self.error is not None:
+            raise self.error
+        return self.resolution
 
 
 DEFAULT_RELATIONSHIP = RelationshipContext("romantic", None)
@@ -307,11 +332,13 @@ def service(
     cli: FakeCLI,
     quota: Any | None = None,
     reranker: FakeReranker | None = None,
+    domain_resolver: FakeDomainResolver | None = None,
 ) -> AnchorIndexService:
     return AnchorIndexService(
         cli=cli,
         quota=quota or AllowingQuota(),
         reranker=reranker,
+        domain_resolver=domain_resolver,
     )
 
 
@@ -329,6 +356,40 @@ def test_service_returns_keywords_used_keyword_and_indexes():
     assert result.indexes[0].author_name == AUTHOR
     assert result.status == "matched"
     assert cli.calls == [("不回消息", 5)]
+
+
+def test_service_queries_friend_debt_domain():
+    cli = FakeCLI()
+
+    result = service(cli).build(
+        [
+            fact("我半年前借给好朋友 5000 块钱"),
+            fact("我发微信问能不能把钱还我"),
+            fact("他说最近手头紧"),
+        ],
+        [],
+        relationship=RelationshipContext("friend", "好朋友"),
+    )
+
+    assert result.used_keyword == "朋友 借钱不还"
+    assert cli.calls == [("朋友 借钱不还", 5)]
+
+
+def test_service_queries_workplace_credit_domain():
+    cli = FakeCLI()
+
+    result = service(cli).build(
+        [
+            fact("同组的老员工直接抢在我前面发言"),
+            fact("他说方案框架是他搭的，细节让新人补充"),
+            fact("领导听了频频点头"),
+        ],
+        [],
+        relationship=RelationshipContext("work", "老员工"),
+    )
+
+    assert result.used_keyword == "同事 抢功"
+    assert cli.calls == [("同事 抢功", 5)]
 
 
 def test_service_skips_cli_without_keywords():
@@ -356,12 +417,18 @@ def test_service_skips_cli_when_quota_exhausted():
     assert result.keywords == ["冷暴力"]
     assert result.used_keyword is None
     assert result.indexes == []
+    assert result.status == "no_match"
     assert cli.calls == []
     assert quota.acquired == 1
 
 
 def test_service_absorbs_cli_errors_without_leaking_content(caplog):
-    cli = FakeCLI(error=ZhihuCLIError("冷暴力 SECRET Summary Content"))
+    cli = FakeCLI(
+        error=ZhihuCLIError(
+            "冷暴力 SECRET Summary Content "
+            "stdout: OUTSECRET stderr: ERRSECRET"
+        )
+    )
 
     with caplog.at_level(logging.WARNING, logger="mirror_api.anchor_index"):
         result = service(cli).build(
@@ -371,10 +438,15 @@ def test_service_absorbs_cli_errors_without_leaking_content(caplog):
     assert result.keywords == ["冷暴力"]
     assert result.used_keyword == "冷暴力"
     assert result.indexes == []
+    assert result.status == "error"
     assert "冷暴力" not in caplog.text
     assert "SECRET" not in caplog.text
     assert "Summary" not in caplog.text
     assert "Content" not in caplog.text
+    assert "OUTSECRET" not in caplog.text
+    assert "ERRSECRET" not in caplog.text
+    assert "stdout" not in caplog.text.lower()
+    assert "stderr" not in caplog.text.lower()
 
 
 def test_service_applies_reranker_and_hides_content_text():
@@ -449,7 +521,7 @@ def test_service_reranker_error_fails_closed_without_leaking(caplog):
 
     assert result.used_keyword == "对象 不回消息"
     assert result.indexes == []
-    assert result.status == "no_match"
+    assert result.status == "error"
     assert "anchor rerank unavailable" in caplog.text
     assert "机密标题" not in caplog.text
     assert "机密摘要" not in caplog.text
@@ -469,3 +541,138 @@ def test_service_counts_failed_attempt_against_quota():
 
     assert quota.used == 1
     assert len(cli.calls) == 1
+
+
+def test_service_uses_domain_resolver_when_keywords_empty():
+    cli = FakeCLI()
+    resolver = FakeDomainResolver(
+        ConflictResolution(
+            domain="no_reply",
+            evidence="他最近总说忙",
+            confidence=0.9,
+        )
+    )
+
+    result = service(cli, domain_resolver=resolver).build(
+        [fact("他最近总说忙")],
+        [],
+        relationship=RelationshipContext("romantic", "男朋友"),
+    )
+
+    assert len(resolver.calls) == 1
+    assert result.keywords == ["男朋友 不回消息"]
+    assert result.used_keyword == "男朋友 不回消息"
+    assert result.conflict == "no_reply"
+    assert result.status == "matched"
+    assert cli.calls == [("男朋友 不回消息", 5)]
+
+
+def test_service_does_not_call_resolver_when_keywords_exist():
+    cli = FakeCLI()
+    resolver = FakeDomainResolver(
+        ConflictResolution("debt", "不应使用", 0.9)
+    )
+
+    result = service(cli, domain_resolver=resolver).build(
+        [fact("对象因为太忙而没回消息")],
+        [],
+        relationship=DEFAULT_RELATIONSHIP,
+    )
+
+    assert resolver.calls == []
+    assert result.used_keyword == "对象 不回消息"
+
+
+def test_service_skips_cli_when_resolver_returns_none():
+    cli = FakeCLI()
+    resolver = FakeDomainResolver(None)
+
+    result = service(cli, domain_resolver=resolver).build(
+        [fact("他最近总说忙")],
+        [],
+        relationship=DEFAULT_RELATIONSHIP,
+    )
+
+    assert len(resolver.calls) == 1
+    assert result.keywords == []
+    assert result.used_keyword is None
+    assert result.conflict is None
+    assert result.status == "no_match"
+    assert cli.calls == []
+
+
+def test_service_skips_cli_when_domain_has_no_template():
+    cli = FakeCLI()
+    resolver = FakeDomainResolver(
+        ConflictResolution("other", "他最近总说忙", 0.9)
+    )
+
+    result = service(cli, domain_resolver=resolver).build(
+        [fact("他最近总说忙")],
+        [],
+        relationship=DEFAULT_RELATIONSHIP,
+    )
+
+    assert result.conflict is None
+    assert result.used_keyword is None
+    assert result.status == "no_match"
+    assert cli.calls == []
+
+
+def test_service_absorbs_domain_resolver_errors(caplog):
+    cli = FakeCLI()
+    resolver = FakeDomainResolver(error=RuntimeError("SECRET 证据"))
+
+    with caplog.at_level(logging.WARNING, logger="mirror_api.anchor_index"):
+        result = service(cli, domain_resolver=resolver).build(
+            [fact("他最近总说忙")],
+            [],
+            relationship=DEFAULT_RELATIONSHIP,
+        )
+
+    assert result.status == "no_match"
+    assert result.used_keyword is None
+    assert cli.calls == []
+    assert "SECRET" not in caplog.text
+
+
+def test_service_passes_deterministic_conflict_to_reranker():
+    cli = FakeCLI()
+    reranker = FakeReranker()
+
+    service(cli, reranker=reranker).build(
+        [
+            fact("我半年前借给好朋友 5000 块钱"),
+            fact("昨天我发微信问能不能把钱还我"),
+        ],
+        [],
+        relationship=RelationshipContext("friend", "好朋友"),
+    )
+
+    assert reranker.conflicts == ["debt"]
+
+
+def test_service_passes_work_credit_conflict_to_reranker():
+    cli = FakeCLI()
+    reranker = FakeReranker()
+
+    service(cli, reranker=reranker).build(
+        [fact("同事抢了我的项目功劳")],
+        [],
+        relationship=RelationshipContext("work", "同事"),
+    )
+
+    assert reranker.conflicts == ["work_credit"]
+
+
+def test_service_passes_none_conflict_for_other_keywords():
+    cli = FakeCLI()
+    reranker = FakeReranker()
+
+    service(cli, reranker=reranker).build(
+        [fact("对象因为太忙而没回消息")],
+        [],
+        relationship=DEFAULT_RELATIONSHIP,
+    )
+
+    assert reranker.conflicts == [None]

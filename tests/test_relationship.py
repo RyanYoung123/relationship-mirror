@@ -6,6 +6,7 @@ from mirror_api.relationship import (
     detect_relationship,
     map_other_relationship,
     resolve_relationship,
+    topic_for_relationship,
 )
 
 
@@ -55,6 +56,28 @@ def test_first_person_and_copula_are_high_confidence():
     assert detect_relationship("他是我男朋友", "") == RelationshipContext(
         "romantic", "男朋友"
     )
+
+
+def test_borrow_from_close_friend_is_high_confidence():
+    facts = (
+        "我半年前借给好朋友 5000 块钱，他说下个月就还。"
+        "昨天我发微信问能不能把钱还我。"
+    )
+
+    assert detect_relationship(facts, "") == RelationshipContext("friend", "好朋友")
+
+
+def test_role_target_beats_bystander():
+    facts = (
+        "同组的老员工直接抢在我前面发言。"
+        "领导听了频频点头，我一句话都没插上。"
+    )
+
+    assert detect_relationship(facts, "") == RelationshipContext("work", "老员工")
+
+
+def test_third_party_close_friend_is_not_user_relationship():
+    assert detect_relationship("他的好朋友让他去修电脑", "") is None
 
 
 def test_explicit_unknown_is_allowed():
@@ -118,3 +141,28 @@ def test_other_relation_requires_text():
 
 def test_needs_relationship_message_is_stable():
     assert NEEDS_RELATIONSHIP_MESSAGE
+
+
+def test_conflict_domain_takes_priority_over_relationship_topic():
+    assert (
+        topic_for_relationship(RelationshipContext("friend", "朋友"), "debt")
+        == "friend_debt"
+    )
+    assert (
+        topic_for_relationship(RelationshipContext("work", "同事"), "work_credit")
+        == "work_credit"
+    )
+
+
+def test_other_conflict_domains_use_relationship_topic():
+    assert (
+        topic_for_relationship(RelationshipContext("romantic", "伴侣"), "no_reply")
+        == "romantic"
+    )
+    assert topic_for_relationship(RelationshipContext("work", "同事")) == "work"
+    assert topic_for_relationship(RelationshipContext("friend", "朋友"), None) == "friend"
+
+
+def test_unknown_relationship_has_no_topic_even_with_conflict():
+    assert topic_for_relationship(RelationshipContext("unknown", None), "debt") is None
+    assert topic_for_relationship(None, "debt") is None

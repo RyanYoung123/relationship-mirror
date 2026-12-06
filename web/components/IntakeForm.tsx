@@ -1,12 +1,31 @@
 "use client";
 
 import { useState } from "react";
+import PrivacyNotice from "@/components/PrivacyNotice";
 import type { IntakeValidateRequest } from "@/lib/types";
 
 interface IntakeFormProps {
   notice?: string;
   busy?: boolean;
   onSubmit: (input: IntakeValidateRequest) => void;
+}
+
+const FIELD_LIMIT = 2000;
+const LENGTH_HINT_THRESHOLD = 1500;
+
+function FieldFeedback({ id, value }: { id: string; value: string }) {
+  return (
+    <div className="field-feedback">
+      {value.length >= LENGTH_HINT_THRESHOLD ? (
+        <span className="field-length-hint" data-testid={`${id}-length-hint`}>
+          请尽量简短
+        </span>
+      ) : null}
+      <span className="field-count" data-testid={`${id}-count`}>
+        {value.length}/{FIELD_LIMIT}
+      </span>
+    </div>
+  );
 }
 
 export default function IntakeForm({
@@ -34,38 +53,46 @@ export default function IntakeForm({
           onSubmit({ facts, thoughts });
         }}
       >
-      <div className="field">
+      <div className="field field-facts">
         <label htmlFor="facts-field">
+          <span className="field-symbol" data-testid="facts-marker" aria-hidden="true" />
           发生了什么
           <span className="field-hint">
             只写可被第三方观察到的行为、语言、时间和场景
           </span>
         </label>
-        <textarea
-          id="facts-field"
-          data-testid="facts-field"
-          value={facts}
-          maxLength={2000}
-          rows={7}
-          placeholder="例如：我发了三条消息，对方 6 小时没有回复。"
-          onChange={(event) => setFacts(event.target.value)}
-        />
+        <div className="field-control">
+          <textarea
+            id="facts-field"
+            data-testid="facts-field"
+            value={facts}
+            maxLength={FIELD_LIMIT}
+            rows={7}
+            placeholder="只写你看到的、听到的。比如：对方3小时没回消息。"
+            onChange={(event) => setFacts(event.target.value)}
+          />
+          <FieldFeedback id="facts" value={facts} />
+        </div>
       </div>
 
-      <div className="field">
+      <div className="field field-thoughts">
         <label htmlFor="thoughts-field">
+          <span className="field-symbol" data-testid="thoughts-marker" aria-hidden="true" />
           我当时怎么想的
           <span className="field-hint">你的解读、情绪与推断</span>
         </label>
-        <textarea
-          id="thoughts-field"
-          data-testid="thoughts-field"
-          value={thoughts}
-          maxLength={2000}
-          rows={5}
-          placeholder="例如：我觉得他不在乎我。"
-          onChange={(event) => setThoughts(event.target.value)}
-        />
+        <div className="field-control">
+          <textarea
+            id="thoughts-field"
+            data-testid="thoughts-field"
+            value={thoughts}
+            maxLength={FIELD_LIMIT}
+            rows={5}
+            placeholder="写下你当时的感受和猜测。比如：我觉得他不在乎我。"
+            onChange={(event) => setThoughts(event.target.value)}
+          />
+          <FieldFeedback id="thoughts" value={thoughts} />
+        </div>
       </div>
 
       <button
@@ -83,6 +110,7 @@ export default function IntakeForm({
         </p>
       ) : null}
       </form>
+      <PrivacyNotice />
     </>
   );
 }

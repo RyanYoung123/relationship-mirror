@@ -15,11 +15,17 @@ from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 from urllib.parse import urlsplit
 
+from mirror_api.conflict_domain import (
+    ConflictDomain,
+    ConflictDomainResolver,
+    conflict_from_keywords,
+    query_for_conflict,
+)
 from mirror_api.keyword_extractor import extract_keywords
 from mirror_api.relationship import RelationshipContext, RelationshipType
 from mirror_api.schemas import AnchorIndex, Fact, Perspective
 
-AnchorStatus = Literal["matched", "no_match", "needs_relationship"]
+AnchorStatus = Literal["matched", "no_match", "needs_relationship", "error"]
 
 __all__ = [
     "MAX_INDEXES",
@@ -63,6 +69,7 @@ class CandidateReranker(Protocol):
         *,
         relationship_type: RelationshipType | None = None,
         relationship_subject: str | None = None,
+        conflict: ConflictDomain | None = None,
     ) -> list[AnchorCandidate]: ...
 
 
@@ -231,6 +238,7 @@ class AnchorIndexResult:
     used_keyword: str | None
     indexes: list[AnchorIndex]
     status: AnchorStatus = "no_match"
+    conflict: ConflictDomain | None = None
 
 
 class AnchorIndexService:
@@ -244,12 +252,14 @@ class AnchorIndexService:
         count: int = MAX_INDEXES,
         limit: int = MAX_INDEXES,
         reranker: CandidateReranker | None = None,
+        domain_resolver: ConflictDomainResolver | None = None,
     ) -> None:
         self._cli = cli
         self._quota = quota
         self._count = count
         self._limit = limit
         self._reranker = reranker
+        self._domain_resolver = domain_resolver
 
     def build(
         self,
@@ -271,12 +281,30 @@ class AnchorIndexService:
             perspectives,
             relationship_subject=relationship.subject,
         )
+        conflict = conflict_from_keywords(keywords)
+
+        if not keywords and self._domain_resolver is not None:
+            try:
+                resolution = self._domain_resolver.resolve(facts, perspectives)
+            except Exception as exc:  # noqa: BLE001 - fallback must never block
+                logger.warning(
+                    "conflict domain resolver unavailable: %s",
+                    type(exc).__name__,
+                )
+                resolution = None
+            if resolution is not None:
+                query = query_for_conflict(resolution.domain, relationship.subject)
+                if query:
+                    keywords = [query]
+                    conflict = resolution.domain
+
         if not keywords:
             return AnchorIndexResult(
                 keywords=[],
                 used_keyword=None,
                 indexes=[],
                 status="no_match",
+                conflict=None,
             )
 
         if not self._quota.try_acquire():
@@ -285,6 +313,7 @@ class AnchorIndexService:
                 used_keyword=None,
                 indexes=[],
                 status="no_match",
+                conflict=conflict,
             )
 
         used_keyword = keywords[0]
@@ -300,7 +329,8 @@ class AnchorIndexService:
                 keywords=keywords,
                 used_keyword=used_keyword,
                 indexes=[],
-                status="no_match",
+                status="error",
+                conflict=conflict,
             )
 
         if self._reranker is not None and candidates:
@@ -310,6 +340,7 @@ class AnchorIndexService:
                     candidates,
                     relationship_type=relationship.type,
                     relationship_subject=relationship.subject,
+                    conflict=conflict,
                 )
             except Exception as exc:  # noqa: BLE001 - rerank must never block analysis
                 logger.warning(
@@ -320,7 +351,8 @@ class AnchorIndexService:
                     keywords=keywords,
                     used_keyword=used_keyword,
                     indexes=[],
-                    status="no_match",
+                    status="error",
+                    conflict=conflict,
                 )
 
         indexes = [
@@ -336,4 +368,5 @@ class AnchorIndexService:
             used_keyword=used_keyword,
             indexes=indexes,
             status="matched" if indexes else "no_match",
+            conflict=conflict,
         )

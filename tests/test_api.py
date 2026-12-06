@@ -9,6 +9,7 @@ from mirror_api.schemas import AnchorIndex
 from mirror_api.sessions import STOP_LOSS_MESSAGE
 from mirror_api.zhihu_cli import ZhihuCLIError
 from tests.support.fake_llm import FakeLLMClient
+from tests.support.fake_relationship_resolver import resolution
 
 
 def analysis_body(facts: str, thoughts: str = "") -> dict:
@@ -67,6 +68,86 @@ def test_comparison_friend_does_not_auto_detect_relationship(client, fake_llm):
     assert fake_llm.calls == []
 
 
+def test_preflight_accepts_close_friend_without_llm(client, fake_llm):
+    response = client.post(
+        "/api/intake/validate",
+        json={
+            "facts": (
+                "我半年前借给好朋友 5000 块钱，他说下个月就还。"
+                "昨天我发微信问能不能把钱还我。"
+            ),
+            "thoughts": "我觉得他故意赖账。",
+        },
+    )
+
+    assert response.json()["status"] == "ok"
+    assert fake_llm.calls == []
+
+
+def test_preflight_accepts_work_role_target_without_llm(client, fake_llm):
+    response = client.post(
+        "/api/intake/validate",
+        json={
+            "facts": (
+                "同组的老员工直接抢在我前面发言。"
+                "领导听了频频点头，我一句话都没插上。"
+            ),
+            "thoughts": "我觉得他故意抢功。",
+        },
+    )
+
+    assert response.json()["status"] == "ok"
+    assert fake_llm.calls == []
+
+
+def test_preflight_high_confidence_skips_relationship_resolver(
+    client, relationship_resolver
+):
+    response = client.post(
+        "/api/intake/validate",
+        json={
+            "facts": "我半年前借给好朋友 5000 块钱",
+            "thoughts": "",
+        },
+    )
+
+    assert response.json()["status"] == "ok"
+    assert relationship_resolver.calls == []
+
+
+def test_preflight_uses_relationship_resolver_for_ambiguous_input(
+    client, relationship_resolver
+):
+    relationship_resolver.resolution = resolution(
+        relationship_type="romantic",
+        subject="他",
+        evidence="我和他在一起两年了",
+    )
+    response = client.post(
+        "/api/intake/validate",
+        json={
+            "facts": "我和他在一起两年了，他一直没有回复",
+            "thoughts": "",
+        },
+    )
+
+    assert response.json()["status"] == "ok"
+    assert len(relationship_resolver.calls) == 1
+
+
+def test_preflight_resolver_without_answer_returns_needs_relationship(
+    client, relationship_resolver
+):
+    relationship_resolver.resolution = None
+    response = client.post(
+        "/api/intake/validate",
+        json={"facts": "他一直没有回复", "thoughts": ""},
+    )
+
+    assert response.json()["status"] == "needs_relationship"
+    assert len(relationship_resolver.calls) == 1
+
+
 def test_analyze_relationship_required_does_not_call_llm(client, fake_llm):
     response = client.post(
         "/api/analyses",
@@ -99,6 +180,7 @@ def test_unknown_relationship_skips_anchor_cli(client, fake_llm, queue_happy):
 
     assert body["status"] == "ok"
     assert body["anchor_status"] == "needs_relationship"
+    assert body["anchor_topic"] is None
     assert body["used_keyword"] is None
     assert body["anchor_indexes"] == []
 
@@ -160,6 +242,79 @@ def test_analyze_returns_anchor_index_fields(
     assert "anchors" not in body
 
 
+def test_analyze_returns_anchor_topic_for_known_relationship(
+    client, fake_llm, queue_happy
+):
+    queue_happy()
+
+    body = client.post(
+        "/api/analyses",
+        json={
+            "facts": "同组的老员工抢在我前面发言",
+            "thoughts": "我觉得他故意抢功",
+            "relationship_type": "work",
+            "relationship_subject": "同事",
+        },
+    ).json()
+
+    assert body["anchor_topic"] == "work"
+
+
+def test_analyze_returns_friend_debt_topic_for_debt_conflict(
+    client, fake_llm, anchor_index_service, queue_happy
+):
+    anchor_index_service.conflict = "debt"
+    queue_happy()
+
+    body = client.post(
+        "/api/analyses",
+        json={
+            "facts": "我半年前借给好朋友 5000 块钱，他一直没还",
+            "thoughts": "我不知道怎么开口要",
+            "relationship_type": "friend",
+            "relationship_subject": "好朋友",
+        },
+    ).json()
+
+    assert body["anchor_status"] == "no_match"
+    assert body["anchor_topic"] == "friend_debt"
+
+
+def test_analyze_returns_work_credit_topic_for_credit_conflict(
+    client, fake_llm, anchor_index_service, queue_happy
+):
+    anchor_index_service.conflict = "work_credit"
+    queue_happy()
+
+    body = client.post(
+        "/api/analyses",
+        json={
+            "facts": "同组的老员工抢在我前面发言",
+            "thoughts": "我觉得他故意抢功",
+            "relationship_type": "work",
+            "relationship_subject": "同事",
+        },
+    ).json()
+
+    assert body["anchor_status"] == "no_match"
+    assert body["anchor_topic"] == "work_credit"
+
+
+def test_anchor_topic_is_null_for_error(
+    client, fake_llm, anchor_index_service, queue_happy
+):
+    anchor_index_service.status = "error"
+    queue_happy()
+
+    body = client.post(
+        "/api/analyses",
+        json=analysis_body("我发了三条消息，对方没有回复"),
+    ).json()
+
+    assert body["anchor_status"] == "error"
+    assert body["anchor_topic"] is None
+
+
 def test_create_app_wires_reranker_by_default():
     app = create_app(settings=Settings(_env_file=None), llm=FakeLLMClient())
 
@@ -197,6 +352,7 @@ def test_anchor_lookup_failure_still_returns_200(client, fake_llm, queue_happy):
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
+    assert body["anchor_status"] == "error"
     assert body["anchor_keywords"] == ["伴侣 不回消息"]
     assert body["used_keyword"] == "伴侣 不回消息"
     assert body["anchor_indexes"] == []
@@ -223,13 +379,18 @@ class _StaticCLI:
         return _answer_payload()
 
 
+class _FailingCLI:
+    def search(self, keyword: str, count: int | None = None):
+        raise ZhihuCLIError("stdout: OUTSECRET stderr: ERRSECRET")
+
+
 class _DropAllReranker:
-    def rerank(self, facts, candidates):
+    def rerank(self, facts, candidates, **kwargs):
         return []
 
 
 class _FailingReranker:
-    def rerank(self, facts, candidates):
+    def rerank(self, facts, candidates, **kwargs):
         raise RuntimeError("机密标题 机密摘要")
 
 
@@ -249,6 +410,7 @@ def test_rerank_drops_all_candidates_still_returns_200(
     ).json()
 
     assert body["status"] == "ok"
+    assert body["anchor_status"] == "no_match"
     assert body["used_keyword"] == "伴侣 不回消息"
     assert body["anchor_indexes"] == []
     assert "不应出现在响应里的摘要" not in str(body)
@@ -268,6 +430,7 @@ def test_rerank_error_still_returns_200(client, fake_llm, queue_happy):
     ).json()
 
     assert body["status"] == "ok"
+    assert body["anchor_status"] == "error"
     assert body["used_keyword"] == "伴侣 不回消息"
     assert body["anchor_indexes"] == []
     assert "机密标题" not in str(body)
@@ -297,8 +460,35 @@ def test_rematch_uses_relationship_subject_and_skips_llm(client):
     ).json()
 
     assert body["anchor_status"] == "matched"
+    assert body["anchor_topic"] == "work_credit"
     assert body["used_keyword"] == "同事 抢功"
     assert len(body["anchor_indexes"]) == 1
+
+
+def test_rematch_returns_friend_debt_topic(client):
+    client.app.state.anchor_index_service = AnchorIndexService(
+        cli=_StaticCLI(),
+        quota=DailyQuota(),
+    )
+
+    body = client.post(
+        "/api/anchors/rematch",
+        json={
+            "analysis_id": "an_rematch_debt",
+            "facts": [
+                {"id": "E-001", "fact": "我半年前借给好朋友 5000 块钱"},
+                {"id": "E-002", "fact": "昨天我发微信问能不能把钱还我"},
+            ],
+            "perspectives": [],
+            "relationship_type": "friend",
+            "relationship_subject": "好朋友",
+        },
+    ).json()
+
+    assert body["anchor_status"] == "matched"
+    assert body["anchor_topic"] == "friend_debt"
+    assert body["used_keyword"] == "朋友 借钱不还"
+
 
 
 def test_rematch_unknown_relationship_does_not_call_cli(client):
@@ -311,16 +501,19 @@ def test_rematch_unknown_relationship_does_not_call_cli(client):
         quota=DailyQuota(),
     )
 
-    body = client.post(
-        "/api/anchors/rematch",
-        json={
-            "analysis_id": "an_unknown",
-            "facts": [{"id": "E-001", "fact": "他一直没有回复"}],
-            "perspectives": [],
-            "relationship_type": "unknown",
-        },
-    ).json()
+    payload = {
+        "analysis_id": "an_unknown",
+        "facts": [{"id": "E-001", "fact": "他一直没有回复"}],
+        "perspectives": [],
+        "relationship_type": "unknown",
+    }
 
+    first = client.post("/api/anchors/rematch", json=payload)
+    second = client.post("/api/anchors/rematch", json=payload)
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    body = first.json()
     assert body["anchor_status"] == "needs_relationship"
     assert body["used_keyword"] is None
     assert body["anchor_indexes"] == []
@@ -364,6 +557,56 @@ def test_rematch_limit_is_two_per_analysis(client):
     assert client.post("/api/anchors/rematch", json=payload).status_code == 200
     assert client.post("/api/anchors/rematch", json=payload).status_code == 200
     assert client.post("/api/anchors/rematch", json=payload).status_code == 429
+
+
+def test_rematch_cli_failure_returns_error_status(client):
+    client.app.state.anchor_index_service = AnchorIndexService(
+        cli=_FailingCLI(),
+        quota=DailyQuota(),
+    )
+    payload = {
+        "analysis_id": "an_rematch_error",
+        "facts": [{"id": "E-001", "fact": "同事抢了我的项目功劳"}],
+        "perspectives": [],
+        "relationship_type": "work",
+        "relationship_subject": "同事",
+    }
+
+    response = client.post("/api/anchors/rematch", json=payload)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["anchor_status"] == "error"
+    assert body["anchor_topic"] is None
+    assert body["used_keyword"] == "同事 抢功"
+    assert body["anchor_indexes"] == []
+    assert "OUTSECRET" not in str(body)
+    assert "ERRSECRET" not in str(body)
+
+
+def test_rematch_error_still_counts_against_limit(client):
+    client.app.state.rematch_limiter = RematchLimiter(max_attempts=2)
+    client.app.state.anchor_index_service = AnchorIndexService(
+        cli=_FailingCLI(),
+        quota=DailyQuota(),
+    )
+    payload = {
+        "analysis_id": "an_rematch_error_limited",
+        "facts": [{"id": "E-001", "fact": "同事抢了我的项目功劳"}],
+        "perspectives": [],
+        "relationship_type": "work",
+        "relationship_subject": "同事",
+    }
+
+    first = client.post("/api/anchors/rematch", json=payload)
+    second = client.post("/api/anchors/rematch", json=payload)
+    third = client.post("/api/anchors/rematch", json=payload)
+
+    assert first.status_code == 200
+    assert first.json()["anchor_status"] == "error"
+    assert second.status_code == 200
+    assert second.json()["anchor_status"] == "error"
+    assert third.status_code == 429
 
 
 def test_analyze_without_cookie_creates_session(client, fake_llm, queue_happy):

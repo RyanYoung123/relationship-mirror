@@ -10,6 +10,7 @@ from mirror_api.llm import LLMRequest
 from mirror_api.prompts import (
     build_action_request,
     build_anchor_rerank_request,
+    build_conflict_domain_request,
     build_fact_request,
     build_interpretation_request,
 )
@@ -129,6 +130,31 @@ def test_anchor_rerank_request_contains_facts_and_candidates_without_thoughts():
     ]
     assert "thoughts" not in req.user
     assert "answer_url" not in req.user
+
+
+def test_conflict_domain_request_contains_only_cleaned_sources():
+    req = build_conflict_domain_request(
+        [Fact(id="E-001", fact="我半年前借给好朋友 5000 块钱")],
+        [perspective("P-001", ["E-001"])],
+        timeout_seconds=2.0,
+    )
+    payload = json.loads(req.user)
+
+    assert req.stage == "conflict_domain"
+    assert req.timeout_seconds == 2.0
+    assert payload["facts"] == [
+        {"id": "E-001", "fact": "我半年前借给好朋友 5000 块钱"}
+    ]
+    assert payload["perspectives"] == [
+        {
+            "id": "P-001",
+            "text": "对方可能只是忙于其他事情",
+            "scene_tags": ["冷暴力"],
+        }
+    ]
+    assert "thoughts" not in req.user
+    assert "answer_url" not in req.user
+
 
 
 def test_llm_request_is_frozen():

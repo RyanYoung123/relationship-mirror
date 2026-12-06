@@ -11,11 +11,13 @@ import json
 from collections.abc import Sequence
 from functools import cache
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from mirror_api.anchor_index import AnchorCandidate
 from mirror_api.llm import LLMRequest
 from mirror_api.schemas import Fact, Perspective
+
+if TYPE_CHECKING:
+    from mirror_api.anchor_index import AnchorCandidate
 
 _PROMPTS_DIR = Path(__file__).parent / "prompts"
 
@@ -29,6 +31,8 @@ _STAGE_FILES = {
     "interpretation": "interpretation.md",
     "action": "action.md",
     "anchor_rerank": "anchor_rerank.md",
+    "conflict_domain": "conflict_domain.md",
+    "relationship": "relationship.md",
 }
 
 
@@ -73,11 +77,13 @@ def build_anchor_rerank_request(
     timeout_seconds: float = 5.0,
     relationship_type: str | None = None,
     relationship_subject: str | None = None,
+    conflict: str | None = None,
 ) -> LLMRequest:
     payload = {
         "facts": [{"id": fact.id, "fact": fact.fact} for fact in facts],
         "user_relationship": relationship_type,
         "user_relationship_subject": relationship_subject,
+        "user_conflict": conflict,
         "candidates": [
             {
                 "id": candidate.id,
@@ -90,6 +96,46 @@ def build_anchor_rerank_request(
     return LLMRequest(
         stage="anchor_rerank",
         system=_system_prompt(_STAGE_FILES["anchor_rerank"]),
+        user=_user(payload),
+        timeout_seconds=timeout_seconds,
+    )
+
+
+def build_conflict_domain_request(
+    facts: Sequence[Fact],
+    perspectives: Sequence[Perspective],
+    *,
+    timeout_seconds: float = 2.0,
+) -> LLMRequest:
+    payload = {
+        "facts": [{"id": fact.id, "fact": fact.fact} for fact in facts],
+        "perspectives": [
+            {
+                "id": perspective.id,
+                "text": perspective.text,
+                "scene_tags": perspective.scene_tags,
+            }
+            for perspective in perspectives
+        ],
+    }
+    return LLMRequest(
+        stage="conflict_domain",
+        system=_system_prompt(_STAGE_FILES["conflict_domain"]),
+        user=_user(payload),
+        timeout_seconds=timeout_seconds,
+    )
+
+
+def build_relationship_request(
+    facts_text: str,
+    thoughts_text: str,
+    *,
+    timeout_seconds: float = 2.0,
+) -> LLMRequest:
+    payload = {"facts": facts_text, "thoughts": thoughts_text}
+    return LLMRequest(
+        stage="relationship",
+        system=_system_prompt(_STAGE_FILES["relationship"]),
         user=_user(payload),
         timeout_seconds=timeout_seconds,
     )
@@ -125,6 +171,8 @@ def build_action_request(
 __all__ = [
     "build_action_request",
     "build_anchor_rerank_request",
+    "build_conflict_domain_request",
     "build_fact_request",
     "build_interpretation_request",
+    "build_relationship_request",
 ]

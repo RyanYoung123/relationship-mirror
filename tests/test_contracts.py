@@ -6,6 +6,7 @@ from mirror_api.schemas import (
     AnalyzeRequest,
     AnalyzeResponse,
     AnchorIndex,
+    AnchorRematchResponse,
     ErrorResponse,
     IntakeValidateResponse,
     OkResponse,
@@ -214,3 +215,41 @@ def test_used_keyword_defaults_to_none():
     )
 
     assert response.used_keyword is None
+
+
+@pytest.mark.parametrize(
+    "topic",
+    ["romantic", "family", "work", "friend", "stranger", "general"],
+)
+def test_anchor_topic_accepts_known_values(topic):
+    response = OkResponse(
+        analysis_id="an_1",
+        action={"type": "question", "text": "你当时在忙什么？"},
+        boundary_notice="这是基于有限信息的推演，不是事实。",
+        anchor_topic=topic,
+    )
+    rematch = AnchorRematchResponse(anchor_topic=topic)
+
+    assert response.anchor_topic == topic
+    assert rematch.anchor_topic == topic
+
+
+def test_anchor_topic_defaults_to_none():
+    response = OkResponse(
+        analysis_id="an_1",
+        action={"type": "question", "text": "你当时在忙什么？"},
+        boundary_notice="这是基于有限信息的推演，不是事实。",
+    )
+
+    assert response.anchor_topic is None
+    assert AnchorRematchResponse().anchor_topic is None
+
+
+def test_anchor_topic_rejects_unknown_value():
+    with pytest.raises(ValidationError):
+        OkResponse(
+            analysis_id="an_1",
+            action={"type": "question", "text": "你当时在忙什么？"},
+            boundary_notice="这是基于有限信息的推演，不是事实。",
+            anchor_topic="intimacy",
+        )

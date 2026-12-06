@@ -89,6 +89,13 @@ export default function AnchorIndexPanel({
                 onClick={() => openInNewTab(index.answer_url)}
               >
                 去知乎看看完整经历
+                <span
+                  className="anchor-external-icon"
+                  data-testid="anchor-external-icon"
+                  aria-hidden="true"
+                >
+                  ↗
+                </span>
               </button>
             </li>
           ))}

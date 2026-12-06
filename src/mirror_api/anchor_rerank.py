@@ -15,6 +15,7 @@ from typing import Literal, Protocol
 from pydantic import BaseModel, ConfigDict, Field
 
 from mirror_api.anchor_index import AnchorCandidate
+from mirror_api.conflict_domain import ConflictDomain
 from mirror_api.llm import LLMClient
 from mirror_api.prompts import build_anchor_rerank_request
 from mirror_api.relationship import RelationshipType
@@ -40,6 +41,8 @@ Conflict = Literal[
     "jealousy",
     "boundary",
     "avoidance",
+    "debt",
+    "work_credit",
     "other",
 ]
 
@@ -75,6 +78,7 @@ class AnchorReranker(Protocol):
         *,
         relationship_type: RelationshipType | None = None,
         relationship_subject: str | None = None,
+        conflict: ConflictDomain | None = None,
     ) -> list[AnchorCandidate]: ...
 
 
@@ -97,6 +101,7 @@ class LLMAnchorReranker:
         *,
         relationship_type: RelationshipType | None = None,
         relationship_subject: str | None = None,
+        conflict: ConflictDomain | None = None,
     ) -> list[AnchorCandidate]:
         selected = list(candidates[: self._max_candidates])
         if not selected or relationship_type == "unknown":
@@ -110,6 +115,7 @@ class LLMAnchorReranker:
                 timeout_seconds=self._timeout_seconds,
                 relationship_type=relationship_type,
                 relationship_subject=relationship_subject,
+                conflict=conflict,
             )
             raw = self._llm.complete(request)
             parsed = RerankResponse.model_validate_json(raw)
@@ -124,7 +130,8 @@ class LLMAnchorReranker:
             return []
 
         user_relationship = relationship_type or parsed.user.relationship
-        if user_relationship == "unknown" or parsed.user.conflict == "unknown":
+        user_conflict = conflict or parsed.user.conflict
+        if user_relationship == "unknown" or user_conflict == "unknown":
             logger.info(
                 "anchor rerank completed stage=anchor_rerank duration_ms=%.1f "
                 "candidates=%d kept=0",
@@ -143,7 +150,7 @@ class LLMAnchorReranker:
                 continue
             if decision.relationship != user_relationship:
                 continue
-            if decision.conflict != parsed.user.conflict:
+            if decision.conflict != user_conflict:
                 continue
             kept.append(candidate)
 

@@ -1,17 +1,20 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import AnalysisResult from "@/components/AnalysisResult";
-import EmpathyTransition from "@/components/EmpathyTransition";
+import EmpathyTransition, {
+  EMPATHY_MIN_VISIBLE_MS,
+} from "@/components/EmpathyTransition";
 import ErrorNotice from "@/components/ErrorNotice";
 import ExitScreen from "@/components/ExitScreen";
 import IntakeForm from "@/components/IntakeForm";
 import RelationshipPicker from "@/components/RelationshipPicker";
+import ResetControl from "@/components/ResetControl";
 import ResultActions from "@/components/ResultActions";
 import SafetyNotice from "@/components/SafetyNotice";
 import StopLossNotice from "@/components/StopLossNotice";
 import { ApiError, analyze, rematchAnchors, validateIntake } from "@/lib/api";
-import { clearResult, clearSplashSeen, loadResult, saveResult } from "@/lib/storage";
+import { clearResult, clearSplashSeen, saveResult } from "@/lib/storage";
 import { inferToneType, type ToneType } from "@/lib/tone";
 import type {
   AnalyzeRequest,
@@ -22,9 +25,6 @@ import type {
   StopLossResponse,
 } from "@/lib/types";
 
-const EMPATHY_MIN_VISIBLE_MS = 1800;
-const EMPATHY_WAITING_AT_MS = 2000;
-
 function delay(milliseconds: number): Promise<void> {
   return new Promise((resolve) => {
     window.setTimeout(resolve, milliseconds);
@@ -33,8 +33,7 @@ function delay(milliseconds: number): Promise<void> {
 
 type View =
   | { kind: "intake"; notice?: string }
-  | { kind: "confirming"; startedAt: number }
-  | { kind: "waiting" }
+  | { kind: "confirming" }
   | { kind: "result"; data: OkResponse }
   | { kind: "relationship"; input: IntakeValidateRequest; message: string }
   | { kind: "safety"; data: CrisisResponse }
@@ -44,30 +43,19 @@ type View =
 
 export default function HomePage() {
   const [view, setView] = useState<View>({ kind: "intake" });
-  const waitingTimerRef = useRef<number | null>(null);
+  const [intakeKey, setIntakeKey] = useState(0);
 
-  function clearWaitingTimer(): void {
-    if (waitingTimerRef.current !== null) {
-      window.clearTimeout(waitingTimerRef.current);
-      waitingTimerRef.current = null;
-    }
+  useEffect(() => {
+    clearResult();
+  }, []);
+
+  function handleReset(): void {
+    clearResult();
+    setIntakeKey((key) => key + 1);
+    setView({ kind: "intake" });
   }
 
-  useEffect(() => {
-    const saved = loadResult();
-    if (saved) {
-      setView({ kind: "result", data: saved });
-    }
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      clearWaitingTimer();
-    };
-  }, []);
-
   function applyResponse(data: AnalyzeResponse): void {
-    clearWaitingTimer();
     if (data.status === "ok") {
       saveResult(data);
       setView({ kind: "result", data });
@@ -85,7 +73,6 @@ export default function HomePage() {
   }
 
   function applyError(error: unknown, input: AnalyzeRequest): void {
-    clearWaitingTimer();
     if (error instanceof ApiError) {
       setView({
         kind: "error",
@@ -105,44 +92,32 @@ export default function HomePage() {
 
   async function runAnalysis(input: AnalyzeRequest): Promise<void> {
     const startedAt = Date.now();
-    clearWaitingTimer();
-    setView({ kind: "confirming", startedAt });
-    waitingTimerRef.current = window.setTimeout(() => {
-      setView((current) =>
-        current.kind === "confirming" ? { kind: "waiting" } : current,
-      );
-      waitingTimerRef.current = null;
-    }, EMPATHY_WAITING_AT_MS);
+    setView({ kind: "confirming" });
 
-    try {
-      const data = await analyze(input);
-      if (data.status === "needs_relationship") {
-        clearWaitingTimer();
-        setView({
-          kind: "relationship",
-          input: { facts: input.facts, thoughts: input.thoughts },
-          message: data.message,
-        });
-        return;
-      }
-      if (
-        data.status === "stop_loss" ||
-        data.status === "crisis" ||
-        data.status === "needs_revision" ||
-        data.status === "empty_facts"
-      ) {
-        applyResponse(data);
-        return;
-      }
+    const outcome = await analyze(input)
+      .then((data) => ({ data }))
+      .catch((error: unknown) => ({ error }));
 
-      const remaining = EMPATHY_MIN_VISIBLE_MS - (Date.now() - startedAt);
-      if (remaining > 0) {
-        await delay(remaining);
-      }
-      applyResponse(data);
-    } catch (error) {
-      applyError(error, input);
+    const remaining = EMPATHY_MIN_VISIBLE_MS - (Date.now() - startedAt);
+    if (remaining > 0) {
+      await delay(remaining);
     }
+
+    if ("error" in outcome) {
+      applyError(outcome.error, input);
+      return;
+    }
+
+    const data = outcome.data;
+    if (data.status === "needs_relationship") {
+      setView({
+        kind: "relationship",
+        input: { facts: input.facts, thoughts: input.thoughts },
+        message: data.message,
+      });
+      return;
+    }
+    applyResponse(data);
   }
 
   async function handleSubmit(input: IntakeValidateRequest): Promise<void> {
@@ -181,13 +156,17 @@ export default function HomePage() {
       </header>
 
       {view.kind === "intake" ? (
-        <IntakeForm
-          notice={view.notice}
-          busy={false}
-          onSubmit={(input) => {
-            void handleSubmit(input);
-          }}
-        />
+        <>
+          <ResetControl onReset={handleReset} />
+          <IntakeForm
+            key={intakeKey}
+            notice={view.notice}
+            busy={false}
+            onSubmit={(input) => {
+              void handleSubmit(input);
+            }}
+          />
+        </>
       ) : null}
 
       {view.kind === "relationship" ? (
@@ -207,21 +186,9 @@ export default function HomePage() {
 
       {view.kind === "confirming" ? <EmpathyTransition /> : null}
 
-      {view.kind === "waiting" ? (
-        <div
-          className="empathy-overlay"
-          data-testid="waiting-state"
-          role="status"
-          aria-live="polite"
-        >
-          <div className="empathy-stage">
-            <p className="empathy-line">正在整理事实与推演…</p>
-          </div>
-        </div>
-      ) : null}
-
       {view.kind === "result" ? (
         <>
+          <ResetControl onReset={handleReset} />
           <AnalysisResult
             data={view.data}
             onRematch={async (context) => {

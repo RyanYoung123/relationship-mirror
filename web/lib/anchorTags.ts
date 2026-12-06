@@ -1,3 +1,5 @@
+import type { AnchorTopic } from "./types";
+
 const TAG_BY_KEYWORD: Record<string, string> = {
   冷暴力: "冷暴力 · 沟通中断",
   不回消息: "回应缺失 · 沟通中断",
@@ -33,6 +35,25 @@ export function zhihuSearchUrl(keyword: string): string {
   return `https://www.zhihu.com/search?type=content&q=${query}`;
 }
 
-export function fallbackMessage(keyword: string): string {
-  return `暂时没有找到完全匹配的经历。[去知乎直接搜索‘${keyword}’]`;
+const TOPIC_LINKS: Record<AnchorTopic, { label: string; query: string }> = {
+  romantic: { label: "亲密关系与沟通", query: "亲密关系 沟通" },
+  family: { label: "家庭关系与沟通", query: "家庭关系 沟通" },
+  work: { label: "职场沟通与边界", query: "职场沟通 边界" },
+  friend: { label: "朋友关系与沟通", query: "朋友关系 沟通" },
+  stranger: { label: "人际边界与沟通", query: "人际边界 沟通" },
+  general: { label: "人际关系与沟通", query: "人际关系 沟通" },
+  friend_debt: { label: "朋友关系与金钱", query: "朋友关系 金钱" },
+  work_credit: { label: "职场功劳与沟通", query: "职场功劳 沟通" },
+};
+
+export function anchorTopicLink(topic?: AnchorTopic | null): {
+  label: string;
+  url: string;
+} {
+  const selected = topic && topic in TOPIC_LINKS ? topic : "general";
+  const link = TOPIC_LINKS[selected];
+  return {
+    label: link.label,
+    url: zhihuSearchUrl(link.query),
+  };
 }

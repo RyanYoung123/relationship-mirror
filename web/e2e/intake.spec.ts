@@ -6,6 +6,59 @@ import {
   okResponse,
 } from "./fixtures";
 
+test("事实与想法字段使用差异化占位文案和视觉样式", async ({ page }) => {
+  await page.goto("/");
+
+  await expect(page.getByTestId("facts-field")).toHaveAttribute(
+    "placeholder",
+    "只写你看到的、听到的。比如：对方3小时没回消息。",
+  );
+  await expect(page.getByTestId("thoughts-field")).toHaveAttribute(
+    "placeholder",
+    "写下你当时的感受和猜测。比如：我觉得他不在乎我。",
+  );
+
+  const factsField = page.locator(".field-facts");
+  const thoughtsField = page.locator(".field-thoughts");
+  await expect(factsField).toBeVisible();
+  await expect(thoughtsField).toBeVisible();
+
+  const factsBackground = await factsField.evaluate(
+    (element) => getComputedStyle(element).backgroundColor,
+  );
+  const thoughtsBackground = await thoughtsField.evaluate(
+    (element) => getComputedStyle(element).backgroundColor,
+  );
+  expect(factsBackground).not.toBe(thoughtsBackground);
+
+  await expect(page.locator('[data-testid="facts-marker"]')).toBeVisible();
+  await expect(page.locator('[data-testid="thoughts-marker"]')).toBeVisible();
+});
+
+test("字段显示字数并在 1500 字轻提示且不弹窗", async ({ page }) => {
+  await page.goto("/");
+
+  await expect(page.getByTestId("facts-count")).toHaveText("0/2000");
+  await expect(page.getByTestId("thoughts-count")).toHaveText("0/2000");
+  await expect(page.getByTestId("facts-length-hint")).toHaveCount(0);
+  await expect(page.getByTestId("thoughts-length-hint")).toHaveCount(0);
+
+  await page.getByTestId("facts-field").fill("事".repeat(1499));
+  await expect(page.getByTestId("facts-count")).toHaveText("1499/2000");
+  await expect(page.getByTestId("facts-length-hint")).toHaveCount(0);
+
+  await page.getByTestId("facts-field").fill("事".repeat(1500));
+  await expect(page.getByTestId("facts-count")).toHaveText("1500/2000");
+  await expect(page.getByTestId("facts-length-hint")).toHaveText("请尽量简短");
+
+  await page.getByTestId("thoughts-field").fill("想".repeat(1500));
+  await expect(page.getByTestId("thoughts-count")).toHaveText("1500/2000");
+  await expect(page.getByTestId("thoughts-length-hint")).toHaveText(
+    "请尽量简短",
+  );
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
 test("两个字段互相独立", async ({ page }) => {
   await mockApi(page, { validate: { status: "ok" } });
   await page.goto("/");

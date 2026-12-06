@@ -211,3 +211,79 @@ def test_logs_do_not_leak_candidate_content(caplog):
     assert "机密标题" not in caplog.text
     assert "机密摘要" not in caplog.text
     assert "anchor_rerank" in caplog.text
+
+
+def test_explicit_conflict_overrides_model_user_label():
+    item = candidate(title="同事抢了我的项目功劳")
+    fake = FakeLLMClient()
+    fake.queue(
+        "anchor_rerank",
+        response(
+            user_relationship="work",
+            user_conflict="boundary",
+            decisions=[
+                decision(relationship="work", conflict="work_credit", keep=True)
+            ],
+        ),
+    )
+
+    result = LLMAnchorReranker(fake).rerank(
+        [Fact(id="E-001", fact="同事抢了我的项目功劳")],
+        [item],
+        relationship_type="work",
+        conflict="work_credit",
+    )
+
+    assert result == [item]
+    assert '"user_conflict": "work_credit"' in fake.calls[0].user
+
+
+def test_debt_conflict_matches_debt_candidate():
+    item = candidate(title="朋友借钱不还怎么办", content="借给朋友的钱一直没还。")
+    fake = FakeLLMClient()
+    fake.queue(
+        "anchor_rerank",
+        response(
+            user_relationship="friend",
+            user_conflict="debt",
+            decisions=[
+                decision(relationship="friend", conflict="debt", keep=True)
+            ],
+        ),
+    )
+
+    result = LLMAnchorReranker(fake).rerank(
+        [Fact(id="E-001", fact="朋友借了我的钱一直没还")],
+        [item],
+        relationship_type="friend",
+        conflict="debt",
+    )
+
+    assert result == [item]
+
+
+def test_explicit_conflict_mismatch_is_dropped():
+    item = candidate()
+    fake = FakeLLMClient()
+    fake.queue(
+        "anchor_rerank",
+        response(
+            user_conflict="busy_neglect",
+            decisions=[
+                decision(
+                    relationship="romantic",
+                    conflict="busy_neglect",
+                    keep=True,
+                )
+            ],
+        ),
+    )
+
+    result = LLMAnchorReranker(fake).rerank(
+        user_context(),
+        [item],
+        relationship_type="romantic",
+        conflict="debt",
+    )
+
+    assert result == []

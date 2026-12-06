@@ -1,4 +1,5 @@
 import { expect, test } from "./base";
+import { openResult } from "./fixtures";
 
 test("全局视觉令牌符合极简报告纸规范", async ({ page }) => {
   await page.goto("/");
@@ -50,4 +51,31 @@ test("全局视觉令牌符合极简报告纸规范", async ({ page }) => {
     .getByTestId("submit-button")
     .evaluate((element) => parseFloat(getComputedStyle(element).borderRadius));
   expect(buttonRadius).toBeLessThanOrEqual(8);
+});
+
+test("字体、底部留白与动效令牌保持克制", async ({ page }) => {
+  await openResult(page);
+
+  const tokens = await page.evaluate(() => {
+    const root = getComputedStyle(document.documentElement);
+    const shell = document.querySelector<HTMLElement>(".app-shell");
+    const factId = document.querySelector<HTMLElement>(".fact-id");
+    return {
+      mono: root.getPropertyValue("--font-mono").trim(),
+      motion: root.getPropertyValue("--motion-ui").trim(),
+      easing: root.getPropertyValue("--ease-ui").trim(),
+      bottomPadding: shell
+        ? parseFloat(getComputedStyle(shell).paddingBottom)
+        : 0,
+      factFont: factId ? getComputedStyle(factId).fontFamily : "",
+    };
+  });
+
+  expect(tokens.mono).toContain("JetBrains Mono");
+  expect(tokens.factFont).toContain("JetBrains Mono");
+  expect(["350ms", ".35s"]).toContain(tokens.motion);
+  expect(tokens.easing).toBe("ease-out");
+  expect(tokens.easing).not.toContain("linear");
+  expect(tokens.easing).not.toContain("bounce");
+  expect(tokens.bottomPadding).toBeGreaterThanOrEqual(40);
 });

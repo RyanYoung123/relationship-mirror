@@ -7,6 +7,7 @@ from mirror_api.main import create_app
 from mirror_api.sessions import SessionStore
 from tests.support.fake_anchor_index import FakeAnchorIndexService
 from tests.support.fake_llm import FakeLLMClient
+from tests.support.fake_relationship_resolver import FakeRelationshipResolver
 
 
 @pytest.fixture
@@ -30,15 +31,22 @@ def session_store() -> SessionStore:
 
 
 @pytest.fixture
+def relationship_resolver() -> FakeRelationshipResolver:
+    return FakeRelationshipResolver()
+
+
+@pytest.fixture
 def client(
     fake_llm: FakeLLMClient,
     anchor_index_service: FakeAnchorIndexService,
     session_store: SessionStore,
+    relationship_resolver: FakeRelationshipResolver,
 ) -> TestClient:
     app = create_app(
         llm=fake_llm,
         anchor_index_service=anchor_index_service,  # type: ignore[arg-type]
         session_store=session_store,
+        relationship_resolver=relationship_resolver,
     )
     return TestClient(app)
 

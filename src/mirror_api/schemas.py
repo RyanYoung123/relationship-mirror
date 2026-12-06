@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from mirror_api.relationship import RelationshipInputType
+from mirror_api.relationship import AnchorTopic, RelationshipInputType
 
 MAX_INPUT_CHARS = 2000
 
@@ -56,7 +56,10 @@ class AnchorRematchRequest(_StrictModel):
 
 
 class AnchorRematchResponse(_StrictModel):
-    anchor_status: Literal["matched", "no_match", "needs_relationship"] = "no_match"
+    anchor_status: Literal[
+        "matched", "no_match", "needs_relationship", "error"
+    ] = "no_match"
+    anchor_topic: AnchorTopic | None = None
     used_keyword: str | None = None
     anchor_keywords: list[str] = Field(default_factory=list)
     anchor_indexes: list[AnchorIndex] = Field(default_factory=list)
@@ -92,7 +95,10 @@ class OkResponse(_StrictModel):
     action: ActionUnit
     anchor_keywords: list[str] = Field(default_factory=list)
     used_keyword: str | None = None
-    anchor_status: Literal["matched", "no_match", "needs_relationship"] = "no_match"
+    anchor_status: Literal[
+        "matched", "no_match", "needs_relationship", "error"
+    ] = "no_match"
+    anchor_topic: AnchorTopic | None = None
     anchor_indexes: list[AnchorIndex] = Field(default_factory=list)
     boundary_notice: str
 

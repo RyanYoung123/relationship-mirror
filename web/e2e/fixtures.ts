@@ -65,6 +65,7 @@ export const okResponse: OkResponse = {
   anchor_keywords: ["冷暴力", "不回消息"],
   used_keyword: "冷暴力",
   anchor_status: "matched",
+  anchor_topic: "romantic",
   anchor_indexes: [anchorIndexFixture],
   boundary_notice: BOUNDARY_NOTICE,
 };
@@ -79,11 +80,13 @@ export const needsRelationshipResult: OkResponse = {
   anchor_keywords: [],
   used_keyword: null,
   anchor_status: "needs_relationship",
+  anchor_topic: null,
   anchor_indexes: [],
 };
 
 export const rematchResponse: AnchorRematchResponse = {
   anchor_status: "matched",
+  anchor_topic: "romantic",
   used_keyword: "男朋友 不回消息",
   anchor_keywords: ["男朋友 不回消息"],
   anchor_indexes: [anchorIndexFixture],

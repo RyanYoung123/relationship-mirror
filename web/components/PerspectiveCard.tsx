@@ -31,7 +31,16 @@ export default function PerspectiveCard({
   if (perspective.unsupported) {
     content = (
       <details className="fold">
-        <summary>{UNSUPPORTED_HINT}</summary>
+        <summary>
+          <span
+            className="unsupported-hint-icon"
+            aria-hidden="true"
+            title={UNSUPPORTED_HINT}
+          >
+            (?)
+          </span>
+          {UNSUPPORTED_HINT}
+        </summary>
         {perspective.confidence === "low" ? (
           <details className="fold fold-inner">
             <summary>{LOW_CONFIDENCE_HINT}</summary>
@@ -56,9 +65,17 @@ export default function PerspectiveCard({
       ? `证据 ${perspective.evidence_ids.join("、")}`
       : "无直接证据";
 
+  const className = [
+    "perspective-card",
+    selected ? "is-selected" : "",
+    perspective.unsupported ? "is-unsupported" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
     <article
-      className={selected ? "perspective-card is-selected" : "perspective-card"}
+      className={className}
       data-testid={`perspective-${perspective.id}`}
       tabIndex={0}
       onClick={() => onSelect(perspective.id)}

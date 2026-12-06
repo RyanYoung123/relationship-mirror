@@ -10,7 +10,21 @@ export type RelationshipType =
 
 export type RelationshipInputType = RelationshipType | "other";
 
-export type AnchorStatus = "matched" | "no_match" | "needs_relationship";
+export type AnchorStatus =
+  | "matched"
+  | "no_match"
+  | "needs_relationship"
+  | "error";
+
+export type AnchorTopic =
+  | "romantic"
+  | "family"
+  | "work"
+  | "friend"
+  | "stranger"
+  | "general"
+  | "friend_debt"
+  | "work_credit";
 
 export interface RelationshipContextInput {
   relationship_type: RelationshipInputType | null;
@@ -85,6 +99,7 @@ export interface OkResponse {
   anchor_keywords: string[];
   used_keyword?: string | null;
   anchor_status?: AnchorStatus;
+  anchor_topic?: AnchorTopic | null;
   anchor_indexes: AnchorIndex[];
   boundary_notice: string;
 }
@@ -97,6 +112,7 @@ export interface AnchorRematchRequest extends RelationshipContextInput {
 
 export interface AnchorRematchResponse {
   anchor_status: AnchorStatus;
+  anchor_topic?: AnchorTopic | null;
   used_keyword: string | null;
   anchor_keywords: string[];
   anchor_indexes: AnchorIndex[];

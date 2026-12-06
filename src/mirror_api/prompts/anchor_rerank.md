@@ -40,11 +40,13 @@
 - `jealousy`：猜疑、查手机、嫉妒
 - `boundary`：边界冲突、越界、排挤
 - `avoidance`：冷战、回避、沉默
+- `debt`：借钱、欠款、催还、赖账
+- `work_credit`：职场功劳、成果、方案被冒领或抢占
 - `other`：其他
 
 ## 规则
 
-1. 输入可能包含 `user_relationship` 与 `user_relationship_subject`。若非空，`user.relationship` MUST 直接使用 `user_relationship`，不得根据 facts 中的“他/她”重新推断；`user.conflict` 仍需根据用户事实判断。
+1. 输入可能包含 `user_relationship`、`user_relationship_subject` 与 `user_conflict`。非空时，`user.relationship` 与 `user.conflict` MUST 直接使用对应输入，不得根据 facts 中的“他/她”重新推断；只有 `user_conflict` 为空时，`user.conflict` 才根据用户事实判断。
 2. 若未提供 `user_relationship`，再根据用户事实判断 `user.relationship` 与 `user.conflict`。
 3. 再为每条候选独立判断关系类型与冲突性质。
 4. 只有 `relationship` 与 `conflict` **都**与用户一致时，`keep` 才能为 `true`。

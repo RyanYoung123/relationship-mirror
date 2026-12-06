@@ -9,12 +9,18 @@ from mirror_api.anchor_rerank import LLMAnchorReranker
 from mirror_api.api import analyses, anchors, health, intake
 from mirror_api.cli_quota import DailyQuota
 from mirror_api.config import Settings
+from mirror_api.conflict_domain import (
+    ConflictDomainResolver,
+    LLMConflictDomainResolver,
+)
 from mirror_api.llm import (
     LLMClient,
     LLMTransportError,
     OpenAICompatibleClient,
 )
 from mirror_api.pipeline import PipelineError
+from mirror_api.relationship import RelationshipResolver
+from mirror_api.relationship_resolver import LLMRelationshipResolver
 from mirror_api.rematch_limiter import RematchLimiter
 from mirror_api.schemas import ErrorResponse
 from mirror_api.sessions import SessionStore
@@ -28,16 +34,30 @@ def create_app(
     anchor_index_service: AnchorIndexService | None = None,
     rematch_limiter: RematchLimiter | None = None,
     session_store: SessionStore | None = None,
+    relationship_resolver: RelationshipResolver | None = None,
+    conflict_domain_resolver: ConflictDomainResolver | None = None,
 ) -> FastAPI:
     settings = settings or Settings()
     app = FastAPI(title="照见 Mirror", version="0.1.0")
     app.state.settings = settings
     app.state.llm = llm or OpenAICompatibleClient(settings)
+    app.state.relationship_resolver = relationship_resolver or LLMRelationshipResolver(
+        app.state.llm,
+        timeout_seconds=settings.relationship_llm_timeout_seconds,
+        min_confidence=settings.relationship_llm_min_confidence,
+    )
     reranker = None
     if settings.anchor_rerank_enabled:
         reranker = LLMAnchorReranker(
             app.state.llm,
             timeout_seconds=settings.anchor_rerank_timeout_seconds,
+        )
+    domain_resolver: ConflictDomainResolver | None = None
+    if settings.anchor_conflict_llm_enabled:
+        domain_resolver = conflict_domain_resolver or LLMConflictDomainResolver(
+            app.state.llm,
+            timeout_seconds=settings.anchor_conflict_llm_timeout_seconds,
+            min_confidence=settings.anchor_conflict_llm_min_confidence,
         )
     app.state.anchor_index_service = anchor_index_service or AnchorIndexService(
         cli=ZhihuCLIClient(
@@ -47,6 +67,7 @@ def create_app(
         ),
         quota=DailyQuota(limit=settings.zhihu_cli_daily_quota),
         reranker=reranker,
+        domain_resolver=domain_resolver,
     )
     app.state.session_store = session_store or SessionStore(
         ttl_seconds=settings.session_ttl_seconds,

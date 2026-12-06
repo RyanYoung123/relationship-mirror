@@ -17,8 +17,19 @@ export default function FactList({ facts, highlightedIds }: FactListProps) {
             data-highlighted={highlighted ? "true" : "false"}
             className={highlighted ? "fact-row is-highlighted" : "fact-row"}
           >
-            <span className="fact-id">{fact.id}</span>
-            <span>{fact.fact}</span>
+            <span className="fact-chip">
+              <span className="fact-bracket" aria-hidden="true">
+                [
+              </span>
+              <span className="fact-id">{fact.id}</span>
+              <span className="fact-separator" aria-hidden="true">
+                :
+              </span>
+              <span className="fact-text">{fact.fact}</span>
+              <span className="fact-bracket" aria-hidden="true">
+                ]
+              </span>
+            </span>
           </li>
         );
       })}
