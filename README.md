@@ -73,7 +73,6 @@ npm --prefix web run dev
 | `MIRROR_OPENAI_BASE_URL` | 可选，OpenAI 兼容端点 | 空 |
 | `MIRROR_SESSION_TTL_SECONDS` | 会话内存有效期 | `1800` |
 | `MIRROR_SESSION_SIMILARITY_THRESHOLD` | 相似分析判定阈值 | `0.82` |
-| `MIRROR_ANCHOR_DATA_PATH` | 本地锚点数据文件 | `src/mirror_api/data/anchors.json` |
 | `ZHIHU_CLI_COMMAND` | 知乎 CLI 可执行文件；留空回退 PATH | 空 |
 | `ZHIHU_CLI_TIMEOUT_SECONDS` | 单次 CLI 超时（秒） | `3` |
 | `ZHIHU_CLI_DAILY_QUOTA` | CLI 每日调用上限 | `5000` |

@@ -86,7 +86,7 @@ jobs:
             | grep -q '"status"'
           code=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:3000/api/analyses \
             -H 'Content-Type: application/json' \
-            -d '{"facts":"男朋友 6 小时没有回复我发的三条消息","thoughts":"我觉得他不在乎我"}')
+            -d '{"facts":"男朋友 6 小时没有回复我发的三条消息","thoughts":"我觉得他不在乎我","relationship_type":"romantic"}')
           test "$code" = "502"
       - name: Stop stack
         if: always()
