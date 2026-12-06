@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: backend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: uv run ruff check src tests scripts
+      - run: uv run mypy src/mirror_api
+      - run: uv run pytest
+
+  web:
+    name: web
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+
+  e2e:
+    name: e2e
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+
+  docker:
+    name: docker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build images
+        run: |
+          cp .env.example .env
+          docker compose build
+      - name: Start stack and smoke-test
+        run: |
+          docker compose up -d
+          for i in $(seq 1 45); do
+            if curl -fsS http://localhost:3000 >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://localhost:3000 | grep -q '/_next/static/'
+          curl -fsS -X POST http://localhost:3000/api/intake/validate \
+            -H 'Content-Type: application/json' \
+            -d '{"facts":"男朋友 6 小时没有回复我发的三条消息","thoughts":"我觉得他不在乎我"}' \
+            | grep -q '"status"'
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:3000/api/analyses \
+            -H 'Content-Type: application/json' \
+            -d '{"facts":"男朋友 6 小时没有回复我发的三条消息","thoughts":"我觉得他不在乎我"}')
+          test "$code" = "502"
+      - name: Stop stack
+        if: always()
+        run: docker compose down -v
