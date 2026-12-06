@@ -2,6 +2,107 @@
 
 一个把关系困惑拆成「可观察事实」与「可追溯推演」的关系分析工具。它坚持**事实与解读分离**，不做情感陪伴，也不提供聊天入口。
 
+[![CI](https://github.com/RyanYoung123/relationship-mirror/actions/workflows/ci.yml/badge.svg)](https://github.com/RyanYoung123/relationship-mirror/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+| 开屏 | 输入 |
+| --- | --- |
+| ![开屏](docs/images/splash.png) | ![输入](docs/images/intake.png) |
+| **分析结果** | **真实经历索引** |
+| ![结果](docs/images/result.png) | ![锚点](docs/images/anchors.png) |
+
+## 快速开始（Docker）
+
+需要 Docker Desktop（或 Docker Engine + Compose v2）。
+
+```bash
+git clone https://github.com/RyanYoung123/relationship-mirror.git
+cd relationship-mirror
+cp .env.example .env
+# 编辑 .env，填入 MIRROR_OPENAI_API_KEY
+docker compose up --build
+```
+
+打开 `http://localhost:3000`。首次构建需要几分钟；Compose 只发布 3000 端口，后端只在内部网络中访问。未配置 Key 时应用仍可启动与查看界面，提交分析会返回可读的 502 提示。
+
+## 本地开发
+
+环境要求：
+
+- [uv](https://docs.astral.sh/uv/)
+- Node.js 20+（本项目在 Node 26 上验证）
+- 一个 OpenAI 兼容的模型端点与 API Key
+
+安装依赖：
+
+```bash
+uv sync
+npm --prefix web install
+npm --prefix web exec -- playwright install chromium
+```
+
+复制配置样例（已在本地有 `.env` 时不要覆盖）：
+
+```bash
+cp .env.example .env
+cp web/.env.local.example web/.env.local
+```
+
+在 `.env` 中填写 `MIRROR_OPENAI_API_KEY`；默认模型为 `gpt-4o-mini`，如需自定义端点再填写 `MIRROR_OPENAI_BASE_URL`。
+
+启动后端：
+
+```bash
+uv run uvicorn --app-dir src mirror_api.main:app --port 8000
+```
+
+启动前端：
+
+```bash
+npm --prefix web run dev
+```
+
+打开 `http://localhost:3000`。前端默认通过 Next.js rewrite 把 `/api/*` 代理到 `http://localhost:8000`；如需直连，设置 `NEXT_PUBLIC_API_BASE`。
+
+## 环境变量
+
+| 变量 | 说明 | 默认值 |
+| --- | --- | --- |
+| `MIRROR_OPENAI_API_KEY` | 分析所需的模型 Key；留空时分析接口返回 502 | 空 |
+| `MIRROR_OPENAI_MODEL` | 模型名 | `gpt-4o-mini` |
+| `MIRROR_OPENAI_BASE_URL` | 可选，OpenAI 兼容端点 | 空 |
+| `MIRROR_SESSION_TTL_SECONDS` | 会话内存有效期 | `1800` |
+| `MIRROR_SESSION_SIMILARITY_THRESHOLD` | 相似分析判定阈值 | `0.82` |
+| `MIRROR_ANCHOR_DATA_PATH` | 本地锚点数据文件 | `src/mirror_api/data/anchors.json` |
+| `ZHIHU_CLI_COMMAND` | 知乎 CLI 可执行文件；留空回退 PATH | 空 |
+| `ZHIHU_CLI_TIMEOUT_SECONDS` | 单次 CLI 超时（秒） | `3` |
+| `ZHIHU_CLI_DAILY_QUOTA` | CLI 每日调用上限 | `5000` |
+| `ZHIHU_CLI_LIMIT` | 每次检索结果数 | `5` |
+| `MIRROR_ANCHOR_RERANK_ENABLED` | 是否启用锚点语义重排 | `true` |
+| `MIRROR_ANCHOR_RERANK_TIMEOUT_SECONDS` | 重排超时（秒） | `5` |
+| `API_PROXY_TARGET` | Next.js 构建期 rewrite 目标（Compose 中为 `http://backend:8000`） | `http://localhost:8000` |
+| `NEXT_PUBLIC_API_BASE` | 可选，浏览器直连的后端地址 | 空 |
+| `ZHIHU_ACCESS_SECRET` | 仅离线同步脚本使用，不进入 FastAPI 运行时 | 空 |
+
+## 架构
+
+```text
+Browser (Next.js :3000)
+  └─ /api/* rewrite → FastAPI :8000
+        ├─ /api/intake/validate   deterministic guards, no LLM
+        ├─ /api/analyses          facts → perspectives → action (3 LLM calls)
+        └─ /api/anchors/rematch   zhihu-cli → semantic rerank
+```
+
+无数据库、无账号、无历史持久化。会话只存在进程内存，浏览器侧结果只存在 `sessionStorage`。
+
+## 排障
+
+- **`docker compose` 提示找不到 `.env`**：先执行 `cp .env.example .env`。Compose 通过 `env_file` 读取它。
+- **分析返回 502「模型服务未配置」**：在 `.env` 中填写 `MIRROR_OPENAI_API_KEY`，然后 `docker compose up -d` 重建后端。
+- **3000 端口被占用**：先 `docker compose down`，或把 `docker-compose.yml` 中的 `"3000:3000"` 改成其他宿主端口。
+- **结果页没有真实经历索引**：知乎 CLI 是可选能力。未安装或未配置 `ZHIHU_CLI_COMMAND` 时分析仍正常返回，锚点区域展示空态与话题推荐。
+
 ## 核心功能
 
 - **事实提取（带证据 ID）**：只保留可观察的行为、语言、时间与场景，每条事实分配 `E-###` 证据 ID。
@@ -25,45 +126,6 @@
 - 后端：Python 3.13、FastAPI、Pydantic v2、pydantic-settings、OpenAI 兼容 SDK
 - 前端：Next.js（App Router）、React 19、TypeScript、Playwright
 - 无数据库、无账号、无历史持久化
-
-## 环境要求
-
-- [uv](https://docs.astral.sh/uv/)
-- Node.js 20+（本项目在 Node 26 上验证）
-- 一个 OpenAI 兼容的模型端点与 API Key
-
-## 安装
-
-```bash
-uv sync
-npm --prefix web install
-npm --prefix web exec -- playwright install chromium
-```
-
-复制配置样例：
-
-```bash
-cp .env.example .env
-cp web/.env.local.example web/.env.local
-```
-
-在 `.env` 中填写 `MIRROR_OPENAI_API_KEY`，必要时填写 `MIRROR_OPENAI_BASE_URL` 与 `MIRROR_OPENAI_MODEL`。
-
-## 启动
-
-后端：
-
-```bash
-uv run uvicorn --app-dir src mirror_api.main:app --port 8000
-```
-
-前端：
-
-```bash
-npm --prefix web run dev
-```
-
-打开 `http://localhost:3000`。前端默认通过 Next.js rewrite 把 `/api/*` 代理到 `http://localhost:8000`；如需直连，设置 `NEXT_PUBLIC_API_BASE`。
 
 ## 演示流程
 
@@ -91,7 +153,10 @@ uv run mypy src/mirror_api
 npm --prefix web run typecheck
 npm --prefix web run build
 npm --prefix web run test:e2e
+npm --prefix web run screenshots
 ```
+
+`npm --prefix web run screenshots` 会用 Playwright 与 mock API 重新生成 `docs/images/` 下的四张 README 截图。
 
 OpenSpec 校验：
 
